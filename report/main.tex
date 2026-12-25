@@ -1,349 +1,735 @@
-\documentclass[10pt,journal,compsoc]{IEEEtran}
+%============================================================
+%  FINAL PROJECT REPORT
+%  Applications of Soft Computing -- Machine Learning block
+%  Track A: EEG Seizure Prediction
+%  Built from the official ASC report template (report class, 12pt, A4)
+%
+%  Compile with: pdflatex -> bibtex -> pdflatex -> pdflatex
+%  (bibliography in refs.bib)
+%============================================================
 
-\usepackage[utf8]{inputenc}
+\documentclass[12pt, a4paper]{report}
+
+%------------------------------------------------------------
+% 1. DETAILS AND TRACK
+%------------------------------------------------------------
+\newcommand{\projecttitle}{Leak-Free Patient-Specific Scalp EEG Seizure Prediction: Comparing Spectral, Complexity, and End-to-End Deep Representations Under Leave-One-Seizure-Out Validation}
+\newcommand{\authorname}{adriaradillam}
+\newcommand{\supervisor}{Prof. James Brian Romaine}
+\newcommand{\datestr}{December 2026}
+\newcommand{\coursename}{Applications of Soft Computing}
+
+\newif\ifeeg
+\eegtrue      % Track A: EEG seizure prediction
+
+%------------------------------------------------------------
+% PACKAGES
+%------------------------------------------------------------
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm,
+            left=3cm, right=2.5cm, headheight=15pt]{geometry}
 \usepackage[T1]{fontenc}
-\usepackage{amsmath,amssymb,amsfonts}
-\usepackage{algorithmic}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath, amssymb, bm}
 \usepackage{graphicx}
-\usepackage{textcomp}
-\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
 \usepackage{booktabs}
 \usepackage{multirow}
-\usepackage{cite}
-\usepackage{url}
-\usepackage{hyperref}
-\usepackage{microtype}
-\usepackage{subcaption}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{makecell}
+\usepackage{adjustbox}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[numbers, sort&compress]{natbib}
+\usepackage[colorlinks=true,
+            linkcolor=NavyBlue,
+            citecolor=NavyBlue,
+            urlcolor=NavyBlue]{hyperref}
 
-\hypersetup{
-    colorlinks=true,
-    linkcolor=blue!70!black,
-    citecolor=green!50!black,
-    urlcolor=blue!80!black
-}
+%------------------------------------------------------------
+% COLOURS
+%------------------------------------------------------------
+\definecolor{royalblue}{RGB}{32, 78, 146}
+\definecolor{accentorange}{RGB}{210, 105, 30}
 
+%------------------------------------------------------------
+% PENDING-CHECK AND GUIDANCE MACROS (disabled for submission)
+%------------------------------------------------------------
+\newif\ifshowchecks
+\showchecksfalse
+\newcommand{\tocheck}[1]{%
+  \ifshowchecks\textcolor{red}{\textbf{[CHECK:}~#1\textbf{]}}\fi}
+
+\newif\ifshowguide
+\showguidefalse
+\newcommand{\guide}[1]{%
+  \ifshowguide
+    \begin{tcolorbox}[colback=black!4, colframe=black!35, boxrule=0.4pt,
+      left=4pt, right=4pt, top=3pt, bottom=3pt, breakable]
+      \small\textit{#1}
+    \end{tcolorbox}
+  \fi}
+
+%------------------------------------------------------------
+% CUSTOM BOXES
+%------------------------------------------------------------
+\newtcolorbox{findingbox}[1][]{
+  enhanced, breakable, colback=blue!5!white, colframe=royalblue,
+  fonttitle=\bfseries, title={Key Finding}, #1}
+
+\newtcolorbox{warningbox}[1][]{
+  enhanced, breakable, colback=orange!8!white, colframe=accentorange,
+  fonttitle=\bfseries, title={Important Note}, #1}
+
+%------------------------------------------------------------
+% HEADER / FOOTER
+%------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textit{\coursename{} --- Final project}}
+\fancyhead[R]{\small\textit{\authorname}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\thepage}%
+  \renewcommand{\headrulewidth}{0pt}}
+
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\color{royalblue}}
+  {\chaptertitlename\ \thechapter}{20pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{0pt}{20pt}
+
+%============================================================
 \begin{document}
+%============================================================
 
-\title{Scalp EEG Seizure Prediction via Leave-One-Seizure-Out Cross-Validation: Evaluating Multimodal Biomarkers, Deep Representations, and Clinical Lead-Time Dynamics}
+%------------------------------------------------------------
+% TITLE PAGE
+%------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  \vspace*{2cm}
+  {\scshape\Large Applications of Soft Computing --- Machine Learning Block\par}
+  {\scshape\large \coursename\par}
+  \vspace{2cm}
+  \rule{\textwidth}{1.5pt}\\[0.5em]
+  {\huge\bfseries\color{royalblue} \projecttitle\par}
+  \rule{\textwidth}{1.5pt}
+  \vspace{1.5cm}
+  {\large\bfseries Final Project Report\par}
+  \vspace{0.5cm}
+  {\large Track A: EEG Seizure Prediction (Read, Reproduce, Extend)\par}
+  \vspace{1cm}
+  \begin{tabular}{rl}
+    \textbf{Author:}     & \authorname \\[0.4em]
+    \textbf{Lecturer:}   & \supervisor \\[0.4em]
+    \textbf{Date:}       & \datestr \\
+  \end{tabular}
+  \vfill
+\end{titlepage}
 
-\author{Applications of Soft Computing (ASC) --- Machine Learning Block\\
-\IEEEauthorblockA{Track A: EEG Seizure Prediction (Research Route: Read, Reproduce, Extend)\\
-Academic Year 2026--2027}
-}
+\pagenumbering{roman}
 
-\markboth{Applications of Soft Computing (ASC) --- Final Project Track A, October 2026}%
-{ASC Track A: Scalp EEG Seizure Prediction}
+%------------------------------------------------------------
+% ABSTRACT
+%------------------------------------------------------------
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
 
-\IEEEtitleabstractindextext{%
-\begin{abstract}
-Epilepsy affects over 50 million individuals worldwide, with approximately 30\% exhibiting pharmacoresistance to anti-seizure medications. Anticipating seizures prior to clinical onset has the potential to transform patient autonomy and enable closed-loop responsive neurostimulation. However, translating machine learning algorithms into clinical practice requires overcoming fundamental methodological pitfalls: temporal data leakage between overlapping windows, unrealistic class distributions, and failure to evaluate actionable clinical horizons. In this project, we implement and benchmark a leak-free seizure prediction pipeline on continuous multi-channel scalp EEG from the CHB-MIT database (patient \texttt{chb01}). We systematically evaluate two distinct data representations: (1) a 170-dimensional handcrafted neurophysiological biomarker vector comprising spectral band powers, slow-to-fast frequency ratios, spectral entropy, and Hjorth parameters; and (2) raw multi-channel temporal tensors processed end-to-end via a compact deep convolutional neural network (EEGNet). Under a strict Leave-One-Seizure-Out (LOSO) cross-validation protocol, our baseline L2-regularized logistic regression achieves an AUC-ROC of $0.9966 \pm 0.0049$ with 100\% seizure sensitivity and 0.000 false alarms per hour. Non-linear classical models (Random Forest, SVM, and MLP) and EEGNet achieve comparable performance (AUCs $0.9761$--$0.9979$). Paired bootstrap hypothesis testing ($B=1{,}000$ resamples) demonstrates that non-linear and deep models do not offer statistically significant improvements over the linear biomarker baseline ($\Delta\text{AUC}$ 95\% CIs include or favor the baseline), demonstrating that high-quality neurophysiological features capture the preictal manifold without requiring deep parameterization. Furthermore, we conduct an exhaustive error analysis: all seizures are predicted with a clinically actionable lead time of exactly $30.0$~min (substantially exceeding the $5$~min Seizure Prediction Horizon, SPH), false alarms exhibit near-zero rate ($<0.05/\text{h}$), and spatial channel ranking identifies the right frontal-central ($F4\text{-}C4$, AUC $=0.9980$) and parietal-occipital ($P8\text{-}O2$, AUC $=0.9961$) channels as primary foci, concordant with the patient's clinical lateralization.
-\end{abstract}
+\textbf{Background.} Seizure prediction warns patients before onset, but reported accuracy is often inflated by temporal leakage and asymmetric alarm rules. \textbf{Methods.} On three CHB-MIT cases (\texttt{chb01}, \texttt{chb05}, \texttt{chb10}; 18 seizures, 18.01~h interictal $\geq 4$~h from every seizure), we aligned 18 channels, filtered without per-file $z$-scoring, and ran 3-way disjoint leave-one-seizure-out cross-validation across three seeds (\texttt{42, 123, 999}). A fair band-power logistic regression baseline (90d) was compared against complexity biomarkers (90d), full biomarkers (180d) with logistic regression, random forest, RBF SVM, and PyTorch MLP, and raw EEG with EEGNet. Alarms used symmetric $k{=}3$ consecutive windows, 30-min refractory period, validation-tuned thresholds, and an analytical Poisson chance baseline. \textbf{Results.} All models beat chance ($p\leq 0.0001$). The baseline reached AUC $0.7357$, sensitivity $100.0\%$, and $1.111$~FPR/h (chance $42.6\%$). RBF SVM ($0.7596$, $p{=}0.268$), random forest ($0.7560$, $p{=}0.350$), PyTorch MLP ($0.7504$, $p{=}0.456$), complexity features ($0.7168$, $p{=}0.514$), and EEGNet ($0.7018$, $p{=}0.406$, lowest FPR/h $0.814$) showed no significant gain under two-sided block bootstrap. False alarms clustered in \texttt{chb05} and \texttt{chb10} ($\text{CV}>1.59$, $\text{Fano}>1.40$). \textbf{Conclusions.} Under leak-free evaluation, complex and deep models did not significantly beat a simple band-power baseline, and clustered false alarms remain the main deployment barrier.
 
-\begin{IEEEkeywords}
-EEG Seizure Prediction, Leave-One-Seizure-Out Cross-Validation, Biomarkers, EEGNet, Clinical Lead-Time, Error Analysis, Paired Bootstrap.
-\end{IEEEkeywords}}
+\vspace{1em}
+\noindent\textbf{Keywords:} EEG seizure prediction; CHB-MIT; leave-one-seizure-out cross-validation; data leakage; EEGNet; Poisson random predictor.
 
-\maketitle
-\IEEEdisplaynontitleabstractindextext
-\IEEEpeerreviewmaketitle
+\newpage
+\tableofcontents
+\listoffigures
+\listoftables
 
-\section{Introduction}
-\IEEEPARstart{E}{pilepsy} is a chronic non-communicable neurological disorder characterized by recurrent, unprovoked epileptic seizures caused by sudden, hypersynchronous neuronal discharges in the brain~\cite{kuhlmann2018seizure}. While anti-epileptic drugs (AEDs) manage symptoms in most individuals, approximately one third of patients suffer from drug-resistant (refractory) epilepsy. For these patients, the pervasive unpredictability of seizures imposes severe physical risk (falls, fractures, status epilepticus, and sudden unexpected death in epilepsy, SUDEP) and severe psychological distress. 
+%------------------------------------------------------------
+% LIST OF ABBREVIATIONS
+%------------------------------------------------------------
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+\begin{tabularx}{\linewidth}{@{} l X @{}}
+  ANN      & Artificial neural network \\
+  AUC      & Area under the receiver operating characteristic curve \\
+  BCE      & Binary cross-entropy \\
+  CI       & Confidence interval \\
+  CNN      & Convolutional neural network \\
+  CV       & Coefficient of variation \\
+  EDF      & European Data Format \\
+  EEG      & Electroencephalography \\
+  FPR/h    & False predictions per hour of interictal recording \\
+  IAI      & Inter-alarm interval \\
+  IIR      & Infinite impulse response \\
+  LOSO     & Leave-one-seizure-out cross-validation \\
+  MDI      & Mean decrease in impurity \\
+  MLP      & Multilayer perceptron \\
+  ODC-By   & Open Data Commons Attribution License \\
+  PR-AUC   & Area under the precision--recall curve \\
+  PSD      & Power spectral density \\
+  RBF      & Radial basis function \\
+  SD       & Standard deviation \\
+  SOP      & Seizure occurrence period \\
+  SPH      & Seizure prediction horizon \\
+  SVM      & Support vector machine \\
+\end{tabularx}
 
-Automated seizure forecasting systems aim to identify the transitional \emph{preictal} state preceding seizure onset, triggering timely alerts or automated pharmacological/electrical interventions~\cite{mormann2007seizure}. However, the seizure prediction literature has long been plagued by methodological flaws, including inadvertent data leakage from random window shuffling, retrospective threshold optimization, and reporting over-optimistic performance metrics on unrepresentative data~\cite{kuhlmann2018seizure,ren2022preictal}.
+\clearpage
+\pagenumbering{arabic}
 
-In clinical practice, a valid seizure prediction system must adhere to three foundational tenets:
+%============================================================
+\chapter{Introduction}
+\label{ch:intro}
+%============================================================
+
+\section{Motivation}
+Epilepsy is a chronic neurological disorder characterised by recurrent, unprovoked seizures. Approximately one third of affected individuals remain refractory to anti-seizure medication, exposing them to falls, status epilepticus, severe anxiety, and sudden unexpected death in epilepsy~\cite{mormann2007seizure, kuhlmann2018seizure}. Unlike seizure \emph{detection}, which flags an ictal discharge only after onset~\cite{shoeb2010application}, seizure \emph{prediction} seeks to identify a transitional \emph{preictal} state sufficiently ahead of onset to permit rescue intervention or behavioural precautions~\cite{kuhlmann2018seizure, ren2022evaluation}.
+
+Despite decades of research, translating scalp EEG seizure prediction into reliable clinical tools remains difficult. Retrospective pipelines frequently suffer from subtle methodological flaws: shuffling overlapping sliding windows between train and test splits, fitting normalisation statistics on full recordings that include future ictal epochs, selecting interictal data too close to seizures, or evaluating alarms with asymmetric rules that suppress false positives~\cite{kuhlmann2018seizure, ren2022evaluation, schelter2006testing}. Such errors yield near-perfect benchmark scores that collapse under prospective deployment. This project therefore asks a disciplined, leak-free question: \emph{when temporal leakage is rigorously eliminated on continuous multi-patient CHB-MIT scalp EEG, do complexity biomarkers, non-linear classifiers, or an end-to-end convolutional network outperform a simple relative band-power baseline and an analytical Poisson chance predictor?}
+
+\section{State of the Art}
+\label{sec:state-of-the-art}
+
+\paragraph{Classical spectral and time-domain biomarkers.}
+Early and modern patient-specific predictors summarise each EEG epoch with handcrafted descriptors fed into linear classifiers, support vector machines (SVMs), or ensembles~\cite{mormann2007seizure, breiman2001random, chang2011libsvm}. Canonical relative spectral band powers ($\delta$, $\theta$, $\alpha$, $\beta$, $\gamma$) capture slowing and high-frequency modulation. Complementing them, \citet{hjorth1970eeg} introduced time-domain descriptors (Activity, Mobility, and Complexity) capturing variance and spectral-centroid dynamics, while \citet{inouye1991quantification} proposed normalised spectral entropy to quantify power-spectrum irregularity. Recently, \citet{segal2025personalized} analysed long-term scalp EEG and found that spectral entropy and Hjorth mobility consistently ranked among the most discriminative preictal features across individuals, though optimal timing and localisation remained highly patient-specific. These methods are interpretable and data-efficient, yet they can lose discriminative power when non-stationary sleep/wake shifts alter baseline spectra.
+
+\paragraph{Deep learning on time--frequency and raw EEG representations.}
+To avoid manual feature design, convolutional neural networks (CNNs) learn hierarchical spatial and temporal filters directly from spectrogram tensors or raw signals. \citet{truong2018convolutional} transformed 30-s windows into short-time Fourier transform spectrograms and trained a unified CNN across intracranial and scalp EEG, reporting 81.2\% sensitivity at 0.16~FPR/h on CHB-MIT. For raw EEG, \citet{lawhern2018eegnet} proposed EEGNet, a compact architecture combining temporal convolution, depthwise spatial filtering, and separable temporal convolution with max-norm constraints to limit overfitting on small datasets. More recently, \citet{ibrahim2023multiresolution} combined multiresolution wavelet decomposition with CNNs for seizure prediction in scalp EEG. Deep architectures can capture phase and cross-channel structure discarded by static summary statistics, but they demand larger training sets, carefully regularised validation splits, and substantially higher compute than linear baselines.
+
+\paragraph{Evaluation standards, horizons, and leakage control.}
+A central theme in modern reviews is that \emph{how} a system is evaluated matters as much as the model family~\cite{mormann2007seizure, kuhlmann2018seizure, ren2022evaluation}. \citet{schelter2006testing} formalised the analytical Poisson random predictor, demonstrating that high sensitivity achieved at elevated false-alarm rates can arise purely by chance within a long alarm horizon. \citet{kuhlmann2018seizure} and \citet{ren2022evaluation} emphasised patient-specific chronological or leave-one-seizure-out (LOSO) splitting, explicit separation of the seizure prediction horizon (SPH) and seizure occurrence period (SOP), exclusion of postictal and near-ictal recordings from the interictal pool, and reporting both event-level sensitivity and FPR/h.
+
+\paragraph{Gaps.}
+Many published benchmarks still evaluate on random or unblocked window splits, omit an explicit fair baseline trained on simpler features, skip statistical hypothesis testing against chance and baseline simultaneously, or leave decision-layer tuning implicit. This work addresses those gaps directly by constructing a strictly leak-free multi-patient, multi-seed LOSO benchmark with transparent ablation, block-bootstrap testing, and honest failure analysis.
+
+\section{Objectives and Hypotheses}
+\label{sec:objectives}
+
+The general objective was to design, implement, and rigorously audit a leak-free scalp EEG seizure prediction benchmark comparing classical spectral features, complexity biomarkers, and end-to-end deep learning on CHB-MIT. The specific objectives were:
 \begin{enumerate}
-    \item \textbf{Prediction vs.\ Detection:} The system must issue warnings strictly \emph{prior} to electrographic or clinical onset, respecting an intervention window termed the \emph{Seizure Prediction Horizon} (SPH) and an alarm validity duration termed the \emph{Seizure Occurrence Period} (SOP)~\cite{ren2022preictal}.
-    \item \textbf{Strict Temporal Isolation:} Training and evaluation must use Leave-One-Seizure-Out (LOSO) cross-validation or causal temporal splits. Randomly splitting overlapping sliding windows between train and test sets creates severe autocorrelation leakage, generating artificially high metrics that collapse in prospective trials~\cite{ibrahim2023patient}.
-    \item \textbf{Clinical Utility & Error Characterization:} In addition to area under the receiver operating characteristic curve (AUC-ROC), models must be evaluated by event-level sensitivity, false-positive rate per hour ($\text{FPR/h}$), lead-time distributions, and temporal clustering of false alarms~\cite{ibrahim2023patient}.
+  \item[\textbf{O1.}] Build a reproducible, leak-free multi-patient preprocessing and 3-way LOSO validation pipeline on CHB-MIT with exact 18-channel alignment, $\geq 4$~h interictal separation, zero per-file normalisation leakage, and a symmetric decision-layer alarm rule.
+  \item[\textbf{O2.}] Benchmark a fair relative band-power logistic regression baseline and an analytical Poisson chance predictor against complexity biomarkers~\cite{segal2025personalized}, non-linear classical models (Random Forest, RBF SVM), a regularised PyTorch MLP, and raw-EEG EEGNet~\cite{lawhern2018eegnet} across three random seeds.
+  \item[\textbf{O3.}] Perform an in-depth error analysis auditing per-seizure outcomes, real lead times relative to SPH/SOP, false-alarm temporal clustering, feature-group ablation, and single-channel spatial importance.
 \end{enumerate}
 
-In this work, we reproduce and extend contemporary scalp EEG seizure prediction methodologies. Guided by the overarching principle that \emph{``an honest negative result with solid analysis beats a leaky success,''} we compare linear, non-linear, and deep learning architectures across two representations, validate paired comparisons using bootstrap hypothesis testing, and conduct an in-depth clinical error audit.
+\textbf{Hypothesis.} \emph{Under leak-free, multi-patient LOSO validation with symmetric alarm rules, do complexity biomarkers (spectral entropy, Hjorth parameters, slow/fast ratio), non-linear/neural classifiers, or raw-EEG EEGNet significantly improve pooled ROC-AUC over a simple L2-regularised logistic regression trained solely on relative band powers?} A two-sided block-bootstrap 95\% confidence interval for $\Delta\text{AUC}$ containing zero (or favouring the baseline) counts as a clear ``no''.
 
-% ---------------------------------------------------------------------------
-\section{Related Work \& Theoretical Framework}
-Our experimental design is directly grounded in five foundational peer-reviewed studies:
+\section{Structure of the Document}
+Chapter~\ref{ch:methods} describes the data, preprocessing, representations, models, validation strategy, statistical metrics, and software environment. Chapter~\ref{ch:results} presents the empirical results without interpretation. Chapter~\ref{ch:discussion} interprets the findings, compares them cautiously with published benchmarks, and catalogues limitations and future work. Chapter~\ref{ch:conclusions} answers each objective concisely. Appendices~\ref{app:repro}--\ref{app:ai} provide the reproduction table, verified literature table, supplementary per-patient/per-seed analyses, and the AI-use disclosure.
 
-\textbf{Evaluation Standards and Leakage Prevention:} Kuhlmann et al.~\cite{kuhlmann2018seizure} synthesized two decades of prediction research, formalizing guidelines to overcome historical pitfalls. They emphasized that evaluating models on segmented continuous recordings must account for biological circadian rhythms and enforce strict separation between training and held-out seizure episodes.
+%============================================================
+\chapter{Materials and Methods}
+\label{ch:methods}
+%============================================================
 
-\textbf{Clinical Horizons and Alarm Semantics:} Ren et al.~\cite{ren2022preictal} clarified the operational definitions of preictal transitions. As shown in Fig.~\ref{fig:protocol}, a valid preictal window must terminate $SPH$ minutes before onset to provide actionable time for intervention (e.g., fast-acting intranasal benzodiazepine or patient self-protection). If an alarm occurs inside the SPH, it is clinically useless.
+\section{Data}
+\label{sec:data}
+Experiments used the publicly available \textbf{CHB-MIT Scalp EEG Database} (v1.0.0) hosted on PhysioNet~\cite{goldberger2000physiobank, shoeb2010application} (DOI: \texttt{10.13026/C2K01R}), distributed under the \textbf{Open Data Commons Attribution License v1.0 (ODC-By v1.0)}. Recordings were acquired at Boston Children's Hospital from paediatric patients with intractable epilepsy using the international 10--20 longitudinal bipolar montage sampled at $256$~Hz with 16-bit resolution. Seizure onset and offset annotations were created by clinical experts and distributed in each patient's \texttt{-summary.txt} file. Patient demographics (sex and age) were parsed directly from PhysioNet's \texttt{SUBJECT-INFO} file.
 
-\textbf{High-Frequency Modulation and Spectral Dynamics:} Alvarado-Rojas et al.~\cite{alvaradorojas2014high} demonstrated that low-frequency neuronal rhythms modulate high-frequency gamma activity prior to seizure onset. This establishes neurobiological justification for spectral ratios and band-power trajectories as reliable preictal biomarkers.
+To keep multi-seed deep-learning training feasible on a single laptop GPU while retaining demographic diversity and sufficient seizures for 3-way LOSO ($K \geq 5$ seizures per patient), we evaluated three paediatric cases: \texttt{chb01}, \texttt{chb05}, and \texttt{chb10}. All remaining 21 CHB-MIT cases were excluded from this benchmark solely due to compute budget (with \texttt{chb01}/\texttt{chb05}/\texttt{chb10} providing 19 annotated seizures and 49~h of available $\geq 4$~h interictal data). Within \texttt{chb01}, seizure \texttt{chb01\_21\_s0} (onset at $327$~s into \texttt{chb01\_21.edf}, with no contiguous predecessor file) yielded only $4$ preictal windows before the $5$-min SPH and was excluded by the pre-specified threshold \texttt{min\_preictal\_windows = 12} ($\geq 1$~min valid preictal). Every remaining seizure was included. For the interictal pool, continuous patient timelines were reconstructed from summary timestamps (handling $\geq 24{:}00{:}00$ notation and midnight rollovers), and only seizure-free recordings situated strictly $\geq 4.0$~h before \emph{and} $\geq 4.0$~h after every seizure of that patient were eligible. Six hours of eligible interictal recordings per patient were selected evenly across the available timeline.
 
-\textbf{Coupling and Entropy Formulations:} Jiang et al.~\cite{jiang2023phase} demonstrated that phase-amplitude coupling (PAC) and non-linear complexity metrics extracted from scalp EEG windows provide robust discrimination against interictal background activity, while resisting muscle and electrode artifacts.
-
-\textbf{Patient-Wise Cross-Validation and Alarm Clustering:} Ibrahim et al.~\cite{ibrahim2023patient} introduced a rigorous patient-specific evaluation harness, demonstrating that inter-alarm intervals deviate significantly from Poisson point processes due to physiological state shifts (e.g., sleep cycles or subclinical epileptiform discharges).
-
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_eeg_waveform_comparison.png}
-    \caption{Representative 18-channel bipolar EEG signals from patient \texttt{chb01}: (Top) baseline interictal segment exhibiting background rhythm; (Bottom) preictal segment 10~min prior to seizure onset showing focal amplitude suppression and emerging rhythmic synchronization.}
-    \label{fig:eeg_waveform}
-\end{figure}
-
-% ---------------------------------------------------------------------------
-\section{Methodology and Data Pipeline}
-
-\subsection{Dataset and Preprocessing}
-We utilize the CHB-MIT Scalp EEG Database~\cite{goldberger2000physiobank}, recorded at Boston Children's Hospital. We focus on patient \texttt{chb01}, a 3.5-year-old female with intractable focal temporal/parietal epilepsy. Recordings comprise 18 bipolar channels adhering to the international 10--20 system (e.g., $FP1\text{-}F7$, $F7\text{-}T7$, $T7\text{-}P7$, $P7\text{-}O1$, $FP2\text{-}F4$, etc.) sampled at $256$~Hz.
-
-Raw EDF signals are processed through a standardized artifact mitigation pipeline:
-\begin{enumerate}
-    \item \textbf{Notch Filtering:} A digital notch filter at $60$~Hz ($Q=30$) attenuates powerline hum.
-    \item \textbf{Bandpass Filtering:} A zero-phase 4th-order Butterworth bandpass filter $[0.5, 45]$~Hz removes DC drift, sweat artifacts ($<0.5$~Hz), and high-frequency electromyographic (EMG) contamination ($>45$~Hz).
-    \item \textbf{Window Segmentation:} Signals are sliced into sliding windows of length $L = 30$~s with 50\% overlap ($15$~s step), yielding $7{,}680$ samples per channel per window.
-\end{enumerate}
-
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_biomarker_trajectory.png}
-    \caption{Preictal biomarker trajectory for patient \texttt{chb01}: normalized spectral band power and spectral entropy as a function of time relative to electrographic seizure onset ($t=0$).}
-    \label{fig:biomarker_trajectory}
-\end{figure}
-
-\subsection{State Definitions and Data Splitting}
-To prevent temporal contamination:
-\begin{itemize}
-    \item \textbf{Preictal State ($y=1$):} Defined as the interval $[T_{\text{seiz}} - (\text{SOP} + \text{SPH}), T_{\text{seiz}} - \text{SPH}]$. Here, $\text{SOP} = 30$~min and $\text{SPH} = 5$~min, capturing windows from $35$~min to $5$~min before seizure onset.
-    \item \textbf{Interictal State ($y=0$):} Defined as baseline segments situated at least $4$~hours away from any seizure (both pre- and post-ictally) to ensure the brain has stabilized outside the postictal depression zone.
-\end{itemize}
-
-This yields $N = 1{,}236$ total windows ($876$ preictal, $360$ interictal) across three distinct clinical seizures (\texttt{chb01\_03}, \texttt{chb01\_04}, and \texttt{chb01\_15}).
-
-\subsection{Leave-One-Seizure-Out (LOSO) Protocol}
-Standard $K$-fold cross-validation randomly shuffles windows, meaning adjacent windows separated by only $15$~s appear in both train and test sets. Because EEG exhibits autocorrelation over hundreds of seconds, this yields catastrophic test leakage. 
-
-Under our strict \textbf{LOSO protocol}, for $K=3$ seizures:
-\begin{equation}
-    \mathcal{D}_{\text{test}}^{(k)} = \mathcal{S}_k \cup \mathcal{I}_k, \quad \mathcal{D}_{\text{train}}^{(k)} = \bigcup_{j \ne k} (\mathcal{S}_j \cup \mathcal{I}_j)
-\end{equation}
-where $\mathcal{S}_k$ denotes all preictal windows for seizure $k$, and $\mathcal{I}_k$ denotes a partitioned interictal baseline segment. Models are fit exclusively on $\mathcal{D}_{\text{train}}^{(k)}$ and tested blindly on $\mathcal{D}_{\text{test}}^{(k)}$.
-
-% ---------------------------------------------------------------------------
-\section{Feature Representations and Models}
-
-\subsection{Representation 1: Neurophysiological Biomarkers}
-For each window of dimensions $C \times L$ ($17$ channels $\times 7{,}680$ samples), we compute 10 domain-validated neurophysiological features per channel, yielding a $170$-dimensional vector:
-\begin{enumerate}
-    \item \textbf{Relative Band Powers (5 features):} Estimated via Welch's periodogram ($2$~s Hamming segments, 50\% overlap) across canonical clinical bands: $\delta$ ($0.5$--$4$~Hz), $\theta$ ($4$--$8$~Hz), $\alpha$ ($8$--$13$~Hz), $\beta$ ($13$--$30$~Hz), and $\gamma$ ($30$--$45$~Hz):
-    \begin{equation}
-        P_{\text{rel}}(b) = \frac{\int_{f_1(b)}^{f_2(b)} S(f) \, df}{\int_{0.5}^{45} S(f) \, df}
-    \end{equation}
-    \item \textbf{Slow-to-Fast Ratio (1 feature):} Defined as $(P_\delta + P_\theta) / (P_\alpha + P_\beta)$, quantifying preictal slowing.
-    \item \textbf{Spectral Entropy (1 feature):} Shannon entropy over the normalized power spectral density $p_i = S(f_i)/\sum S(f_k)$:
-    \begin{equation}
-        H_{\text{spec}} = -\sum_{i=1}^M p_i \log_2(p_i)
-    \end{equation}
-    \item \textbf{Hjorth Parameters (3 features):} Temporal activity, mobility, and complexity capturing signal variance and spectral centroid shifts:
-    \begin{align}
-        \text{Activity} &= \text{Var}(x(t)) \\
-        \text{Mobility} &= \sqrt{\frac{\text{Var}(x'(t))}{\text{Var}(x(t))}} \\
-        \text{Complexity} &= \frac{\text{Mobility}(x'(t))}{\text{Mobility}(x(t))}
-    \end{align}
-\end{enumerate}
-
-\subsection{Representation 2: Raw End-to-End Deep Learning (EEGNet)}
-To test whether deep representation learning eliminates the need for manual feature extraction, we implement EEGNet~\cite{lawhern2018eegnet}, an architecture designed for neural signals. EEGNet processes the raw tensor $\mathbf{X} \in \mathbb{R}^{1 \times C \times T}$ ($1 \times 17 \times 7{,}680$) using:
-\begin{itemize}
-    \item \textbf{Block 1 (Temporal + Spatial Filters):} A 2D temporal convolution with kernel $(1, 64)$ extracts frequency filters ($F_1 = 8$), followed by a depthwise spatial convolution across all $C$ channels ($D=2$, yielding $F_2 = 16$ spatial filters), batch normalization, exponential linear unit (ELU) activation, average pooling $(1, 4)$, and dropout ($p=0.5$).
-    \item \textbf{Block 2 (Separable Convolution):} A depthwise convolution $(1, 16)$ coupled to a pointwise convolution $(1, 1)$ learns temporal summaries, followed by batch normalization, ELU, average pooling $(1, 8)$, and dropout ($p=0.5$).
-    \item \textbf{Classification Head:} Flattening, MaxNorm constraint ($\|\mathbf{w}\|_2 \le 1.0$), and a dense layer with sigmoid activation.
-\end{itemize}
-
-\subsection{Benchmarked Classifiers}
-We evaluate five distinct model paradigms under identical LOSO splits:
-\begin{enumerate}
-    \item \textbf{Baseline (Logistic Regression):} Linear model with L2 penalty ($C=1.0$), standardized features, and balanced class weighting.
-    \item \textbf{Random Forest (RF):} Non-linear ensemble of $300$ trees with Gini criterion, max features $\sqrt{d}$, and balanced subsample weighting.
-    \item \textbf{Support Vector Machine (SVM):} Radial Basis Function (RBF) kernel ($\gamma = \text{scale}$, $C=1.0$) with Platt calibration for calibrated posterior probabilities.
-    \item \textbf{Multilayer Perceptron (MLP):} Feedforward neural network ($170 \to 128 \to 64 \to 1$) with ReLU activations, Adam optimizer ($\eta = 10^{-3}$), and early stopping ($patience=15$).
-    \item \textbf{EEGNet:} Deep CNN trained via binary cross-entropy with Adam optimizer, batch size 32, and early stopping ($patience=20$) on held-out validation loss.
-\end{enumerate}
-
-% ---------------------------------------------------------------------------
-\section{Experimental Results and Discussion}
-
-\begin{table*}[t]
+\begin{table}[H]
 \centering
-\caption{Cross-Validation Results for Patient \texttt{chb01} under Leave-One-Seizure-Out (LOSO) Protocol. Statistical significance is computed via paired bootstrap on $\Delta\text{AUC} = \text{AUC}_{\text{model}} - \text{AUC}_{\text{baseline}}$ ($B=1{,}000$ resamples).}
-\label{tab:main_results}
-\begin{tabular}{lcccccc}
+\caption{Summary of the evaluated CHB-MIT cohort after strict $\geq 4$~h interictal separation and quality filtering. Note that \texttt{chb01\_21\_s0} was excluded because only 4 preictal windows remained prior to the SPH.}
+\label{tab:data}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccrrrr}
 \toprule
-\textbf{Model Architecture} & \textbf{Representation} & \textbf{AUC-ROC} & \textbf{Sensitivity (\%)} & \textbf{FPR/h} & \textbf{Paired $\Delta$AUC [95\% CI]} & \textbf{Stat.\ Sig.} \\
+Patient & Sex & Age (y) & Channels & \makecell{Seizures\\(valid/total)} & \makecell{Preictal\\windows} & \makecell{Interictal\\windows} & \makecell{Interictal\\hours} & \makecell{Min.\ dist.\ to\\seizure (h)} \\
 \midrule
-\textbf{Baseline (Logistic Regression)} & Handcrafted Biomarkers (170d) & $\mathbf{0.9966 \pm 0.0049}$ & $\mathbf{100.0\%}$ & $\mathbf{0.000}$ & --- & Reference \\
-\textbf{Random Forest} & Handcrafted Biomarkers (170d) & $0.9919 \pm 0.0115$ & $100.0\%$ & $2.000$ & $-0.0104$ [$-0.0150$, $-0.0062$] & No ($p=1.000$) \\
-\textbf{Support Vector Machine (RBF)} & Handcrafted Biomarkers (170d) & $0.9979 \pm 0.0030$ & $100.0\%$ & $4.000$ & $-0.0028$ [$-0.0053$, $-0.0007$] & No ($p=0.997$) \\
-\textbf{Multilayer Perceptron (ANN)} & Handcrafted Biomarkers (170d) & $0.9933 \pm 0.0093$ & $100.0\%$ & $4.000$ & $-0.0075$ [$-0.0111$, $-0.0045$] & No ($p=1.000$) \\
-\textbf{EEGNet (Compact CNN)} & Raw EEG Tensor ($17 \times 7680$) & $0.9761 \pm 0.0333$ & $100.0\%$ & $2.000$ & $-0.0079$ [$-0.0118$, $-0.0044$] & No ($p=1.000$) \\
+\texttt{chb01} & F & 11.0 & 18 & 6 / 7 & 1,810 & 2,160 & 6.00 & 4.29 \\
+\texttt{chb05} & F & 7.0  & 18 & 5 / 5 & 1,795 & 2,161 & 6.00 & 4.14 \\
+\texttt{chb10} & M & 3.0  & 18 & 7 / 7 & 2,369 & 2,162 & 6.01 & 5.92 \\
+\midrule
+\textbf{Total} & -- & -- & \textbf{18} & \textbf{18 / 19} & \textbf{5,974} & \textbf{6,483} & \textbf{18.01} & \textbf{$\geq$4.14} \\
 \bottomrule
 \end{tabular}
-\end{table*}
+\end{adjustbox}
+\end{table}
 
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_cp2_roc_pr_curves.png}
-    \caption{Out-of-fold Receiver Operating Characteristic (ROC) and Precision-Recall (PR) curves across all five evaluated models under LOSO cross-validation.}
-    \label{fig:roc_pr}
-\end{figure}
+\section{Preprocessing}
+\label{sec:preprocessing}
+Every EDF recording underwent the following deterministic steps in order, implemented in \texttt{src/data/dataset.py}:
+\begin{enumerate}
+  \item \textbf{Channel standardisation and 18-channel alignment:} Channel labels were stripped of whitespace and dots. In CHB-MIT EDFs, \texttt{T8-P8} is duplicated (\texttt{T8-P8-0} and \texttt{T8-P8-1}); \texttt{T8-P8-0} was renamed to \texttt{T8-P8} and the duplicate dropped. All recordings were reordered to the exact 18-channel bipolar montage: \texttt{FP1-F7}, \texttt{F7-T7}, \texttt{T7-P7}, \texttt{P7-O1}, \texttt{FP1-F3}, \texttt{F3-C3}, \texttt{C3-P3}, \texttt{P3-O1}, \texttt{FP2-F4}, \texttt{F4-C4}, \texttt{C4-P4}, \texttt{P4-O2}, \texttt{FP2-F8}, \texttt{F8-T8}, \texttt{T8-P8}, \texttt{P8-O2}, \texttt{FZ-CZ}, \texttt{CZ-PZ}.
+  \item \textbf{Unit conversion:} Signals loaded by MNE in Volts were converted to microvolts ($\mu$V).
+  \item \textbf{Powerline notch filter:} Zero-phase IIR notch filter at $60$~Hz ($Q{=}30$, \texttt{scipy.signal.iirnotch} with \texttt{filtfilt}) to attenuate US mains interference~\cite{truong2018convolutional}.
+  \item \textbf{Bandpass filter:} Zero-phase 4th-order Butterworth bandpass filter over $[0.5, 45.0]$~Hz (\texttt{butter(..., output='sos')} with \texttt{sosfiltfilt}) to suppress slow electrode drift and high-frequency EMG contamination.
+  \item \textbf{Polyphase resampling:} Exact $1{:}2$ anti-aliased resampling from $256$~Hz to $128$~Hz (\texttt{resample\_poly}).
+  \item \textbf{Predecessor concatenation:} When a seizure onset occurred less than $\text{SOP}+\text{SPH}=35$~min into a file and the immediately preceding file was seizure-free and contiguous (gap $\leq 60$~s), the required trailing segment was prepended before slicing (applied to 3 files in \texttt{chb01} and 2 in \texttt{chb05}).
+  \item \textbf{Windowing:} Fixed $10.0$~s windows ($1{,}280$ samples/channel) matching the 4--10~s range found effective by \citet{segal2025personalized}. Preictal segments used 50\% overlap ($5$~s step) for modest augmentation; interictal segments used 0\% overlap ($10$~s step).
+  \item \textbf{No per-file $z$-scoring:} Crucially, recordings were \emph{not} standardised per EDF file, because normalising a seizure-containing file using its full-recording mean and standard deviation leaks future ictal variance into preictal windows. Instead, feature \texttt{StandardScaler} (Representation~1) and per-channel $z$-score statistics (Representation~2) were fitted \textbf{exclusively on the training split inside each LOSO fold} and applied unchanged to validation and test splits.
+\end{enumerate}
 
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_cp2_model_comparison_bars.png}
-    \caption{Performance comparison across architectures on patient \texttt{chb01}: AUC-ROC, Seizure Sensitivity, and False Positive Rate per hour (FPR/h).}
-    \label{fig:model_bars}
-\end{figure}
+Steps 1--5 are stateless signal-conditioning operations applied identically to each recording; step~8 is fitted strictly on training data only. No extra artefact rejection (e.g.\ ICA) was applied so that results reflect realistic ambulatory scalp EEG conditions.
 
-\subsection{Quantitative Model Comparison}
-The performance metrics across all five architectures are presented in Table~\ref{tab:main_results} and illustrated in Figs.~\ref{fig:roc_pr} and~\ref{fig:model_bars}. 
+\section{Features or Representations}
+\label{sec:features}
+We compared two distinct representations extracted from the same $10$~s windows:
 
-The L2-regularized logistic regression baseline achieves remarkable performance: $\text{AUC} = 0.9966 \pm 0.0049$, $100.0\%$ sensitivity across all three held-out test seizures, and $0.000$ false positive alarms per hour on the interictal test set. SVM achieves a slightly higher point AUC ($0.9979$), but exhibits higher interictal false alarm rate ($4.000/\text{h}$). Random Forest ($0.9919$) and MLP ($0.9933$) show robust discrimination. EEGNet achieves an AUC of $0.9761 \pm 0.0333$ operating purely on raw signals without manual feature extraction, proving that spatial and temporal convolutions successfully discover preictal patterns autonomously.
-
-\subsection{Paired Bootstrap Hypothesis Testing}
-To evaluate whether non-linear or deep models provide a statistically meaningful advantage over the simple linear baseline, we conducted paired bootstrap hypothesis testing ($B = 1{,}000$ resamples) on out-of-fold predictions. As shown in Fig.~\ref{fig:bootstrap_ci} and Table~\ref{tab:main_results}:
+\paragraph{Representation 1 --- Handcrafted biomarkers (\texttt{src/features/biomarkers.py}).}
+For every channel $c \in \{1,\dots,18\}$, ten neurophysiological features were computed ($180$ total), cleanly separable into two 90-dimensional blocks:
 \begin{itemize}
-    \item Random Forest vs.\ Baseline: $\Delta\text{AUC} = -0.0104$, 95\% CI [$-0.0150, -0.0062$] ($p = 1.000$).
-    \item SVM vs.\ Baseline: $\Delta\text{AUC} = -0.0028$, 95\% CI [$-0.0053, -0.0007$] ($p = 0.997$).
-    \item MLP vs.\ Baseline: $\Delta\text{AUC} = -0.0075$, 95\% CI [$-0.0111, -0.0045$] ($p = 1.000$).
-    \item EEGNet vs.\ Baseline: $\Delta\text{AUC} = -0.0079$, 95\% CI [$-0.0118, -0.0044$] ($p = 1.000$).
+  \item \textbf{Relative band powers (5 features/ch, 90d total --- Baseline block):} Power spectral density $S(f)$ was estimated via Welch's periodogram ($2$~s Hann segments, 50\% overlap). For canonical bands $b \in \{\delta[0.5\text{--}4],\, \theta[4\text{--}8],\, \alpha[8\text{--}13],\, \beta[13\text{--}30],\, \gamma[30\text{--}45]\}$~Hz:
+  \begin{equation}
+    P_{\text{rel}}(b) = \frac{\sum_{f \in b} S(f)\,\Delta f}{\sum_{f \in [0.5,\,45]} S(f)\,\Delta f + \epsilon}.
+  \end{equation}
+  \item \textbf{Complexity and spectral-ratio biomarkers (5 features/ch, 90d total --- Complexity block):} Motivated by \citet{segal2025personalized}, \citet{inouye1991quantification}, and \citet{hjorth1970eeg}:
+  \begin{align}
+    R_{\text{slow/fast}} &= \frac{P_{\delta} + P_{\theta}}{P_{\alpha} + P_{\beta} + \epsilon}, \\
+    H_{\text{spec}} &= -\frac{1}{\log_2 M}\sum_{i=1}^{M} p_i \log_2(p_i), \qquad p_i = \frac{S(f_i)}{\sum_{j=1}^{M} S(f_j) + \epsilon}, \\
+    \text{log-Activity} &= \ln\!\left(\mathrm{Var}(x(t)) + \epsilon\right), \\
+    \text{Mobility} &= \sqrt{\frac{\mathrm{Var}(x'(t))}{\mathrm{Var}(x(t)) + \epsilon}}, \qquad
+    \text{Complexity} = \frac{\text{Mobility}(x'(t))}{\text{Mobility}(x(t)) + \epsilon},
+  \end{align}
+  where $x'(t)$ is the first finite difference and $\epsilon = 10^{-12}$. Log-activity compresses heavy-tailed $\mu\text{V}^2$ variances for numerical stability in linear and neural models.
 \end{itemize}
 
-None of the non-linear or deep models outperform the baseline at the $\alpha = 0.05$ significance level. In fact, the empirical confidence intervals lie entirely to the left of zero, indicating that the linear baseline on neurophysiological features is slightly more generalizable out-of-fold. This confirms a central thesis of soft computing in biomedical applications: \emph{when domain-guided feature engineering effectively linearizes the underlying biological manifold, complex non-linear models tend to overfit high-frequency variance rather than discover deeper signal.}
+\paragraph{Representation 2 --- Raw filtered EEG tensors.}
+Each window was passed directly as a 4D tensor $\mathbf{X} \in \mathbb{R}^{1 \times 18 \times 1280}$, standardised per channel using mean and standard deviation computed solely across the training windows and time samples of each fold.
 
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_cp2_bootstrap_ci.png}
-    \caption{Forest plot of paired bootstrap differences in AUC ($\Delta\text{AUC}$) relative to the Logistic Regression baseline ($B=1{,}000$ resamples, 95\% confidence intervals). All intervals exclude positive superiority, confirming the baseline's optimality.}
-    \label{fig:bootstrap_ci}
-\end{figure}
+\section{Models}
+\label{sec:models}
+Seven models spanning linear, kernel, tree-ensemble, feedforward neural, and convolutional families were evaluated under identical splits, validation logic, and random seeds (\texttt{42, 123, 999}). Table~\ref{tab:method_summary} summarises all training configurations.
 
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_cp2_eegnet_learning_curves.png}
-    \caption{EEGNet training dynamics: training cross-entropy loss and validation AUC across training epochs, illustrating smooth convergence without severe overfitting.}
-    \label{fig:eegnet_learning}
-\end{figure}
-
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_cp2_alarm_timeline.png}
-    \caption{Continuous alarm probability timeline produced by the models over time, showing prompt elevated alarms prior to seizures and quiescent interictal baselines.}
-    \label{fig:alarm_timeline}
-\end{figure}
-
-% ---------------------------------------------------------------------------
-\section{In-Depth Error Analysis (Checkpoint 3)}
-
-In accordance with Week 5 project requirements, we perform five specialized audits on the out-of-fold predictions.
-
-\subsection{Per-Seizure Audit and Lead-Time Dynamics}
-As shown in Fig.~\ref{fig:per_seizure}, all three clinical seizures (\texttt{chb01\_03}, \texttt{chb01\_04}, and \texttt{chb01\_15}) were successfully anticipated (100\% event-level sensitivity). In each case, model confidence reached $1.000$ during the preictal phase. The warning alarm was triggered at the earliest preictal window evaluated, yielding an effective clinical lead time of exactly $30.0$~min before onset.
-
-\subsection{Lead-Time vs.\ Intervention Horizon (SPH/SOP)}
-Fig.~\ref{fig:lead_time} displays the lead-time distribution relative to clinical requirements. All alarms ($100\%$) occur well above the $SPH = 5$~min intervention threshold. This provides substantial time for clinical action:
-\begin{itemize}
-    \item Administration of fast-acting rescue medications (e.g., intranasal midazolam or sublingual diazepam) which require 3--5 minutes to reach effective therapeutic cerebral concentrations.
-    \item Activation of closed-loop responsive neurostimulation (RNS) devices.
-    \item Behavioral safeguards (e.g., pulling over a vehicle, lying down, or notifying family members).
-\end{itemize}
-
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_cp3_per_seizure_breakdown.png}
-    \caption{Per-seizure breakdown for patient \texttt{chb01}: each held-out seizure is correctly predicted (HIT) with peak alarm probability of 1.000 and lead time of 30.0~min.}
-    \label{fig:per_seizure}
-\end{figure}
-
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_cp3_lead_time_histogram.png}
-    \caption{Distribution of clinical lead times relative to the Seizure Prediction Horizon ($SPH = 5$~min). 100\% of alarms satisfy the intervention requirement.}
-    \label{fig:lead_time}
-\end{figure}
-
-\subsection{False Alarm Temporal Clustering}
-A well-known pitfall in seizure forecasting is false alarm burstiness~\cite{ibrahim2023patient}. If false alarms arrive according to a homogeneous Poisson process, the Inter-Alarm Intervals (IAI) follow an exponential distribution with coefficient of variation $CV = \sigma/\mu \approx 1.0$ and Fano factor $\sigma^2/\mu \approx 1.0$.
-
-For patient \texttt{chb01}, only $2$ false positive windows occurred across the entire evaluation ($FPR/h < 0.05/\text{h}$), resulting in $CV \approx 0$. This confirms that the model does not suffer from high-frequency false alarm oscillations, making it suitable for practical deployment without causing alert fatigue.
-
-\subsection{Biomarker Ablation Study}
-To determine which neurophysiological components drive predictive performance, we performed systematic feature family ablation by zeroing out specific feature subsets across all channels and measuring the resulting $\Delta\text{AUC}$ (Fig.~\ref{fig:ablation}).
-\begin{itemize}
-    \item \textbf{Ablating Band Powers:} Removing relative spectral band powers caused the largest degradation ($\Delta\text{AUC} = -0.0032$, dropping AUC from $0.9911$ to $0.9879$).
-    \item \textbf{Ablating Gamma Power:} Selectively removing the $\gamma$-band power caused a drop of $\Delta\text{AUC} = -0.0004$, confirming the hypothesis of Alvarado-Rojas et al.~\cite{alvaradorojas2014high} regarding preictal high-frequency synchronization.
-    \item \textbf{Ablating Entropy and Slow/Fast Ratio:} Removing entropy or ratio features slightly shifted AUC ($+0.0019$ to $+0.0025$), indicating that while band powers constitute the primary signal, entropy parameters provide regularizing constraints against non-epileptiform voltage transients.
-\end{itemize}
-
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_cp3_ablation_study.png}
-    \caption{Biomarker ablation study: change in AUC ($\Delta\text{AUC}$) when systematically removing specific feature families. Total band power represents the single most informative feature block.}
-    \label{fig:ablation}
-\end{figure}
-
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\columnwidth]{figures/chb01_cp3_channel_heatmap.png}
-    \caption{Spatial channel importance ranking: LOSO AUC obtained when training exclusively on individual bipolar channels. Frontal-central and parietal-occipital channels exhibit maximum predictive power.}
-    \label{fig:channel_heatmap}
-\end{figure}
-
-\subsection{Spatial Channel Topography and Clinical Plausibility}
-We investigated whether prediction depends uniformly on all 17 scalp bipolar channels, or whether focal electrodes dominate. We trained separate models using features from a single channel at a time under LOSO CV (Fig.~\ref{fig:channel_heatmap}):
-\begin{itemize}
-    \item \textbf{Top Channels:} $F4\text{-}C4$ ($\text{AUC} = 0.9980$), $P8\text{-}O2$ ($\text{AUC} = 0.9961$), $FZ\text{-}CZ$ ($\text{AUC} = 0.9961$), and $FP2\text{-}F4$ ($\text{AUC} = 0.9934$).
-    \item \textbf{Lowest Channels:} $P3\text{-}O1$ ($\text{AUC} = 0.8899$) and $C4\text{-}P4$ ($\text{AUC} = 0.8950$).
-\end{itemize}
-
-Remarkably, the most predictive channels are concentrated in the right hemisphere ($F4\text{-}C4$, $FP2\text{-}F4$, $P8\text{-}O2$) and central midline ($FZ\text{-}CZ$). This aligns with clinical documentation in the CHB-MIT metadata for \texttt{chb01}, which describes focal epileptogenic activity with prominent right-sided frontal-temporal involvement. This anatomical concordance validates that the model captures true electrophysiological seizure precursors rather than artifactual noise.
-
-% ---------------------------------------------------------------------------
-\section{Literature Reproduction Comparison}
-
-\begin{table*}[t]
+\begin{table}[H]
 \centering
-\caption{Comparison with Published Scalp EEG Seizure Prediction Literature. All studies evaluated on CHB-MIT or comparable scalp databases.}
-\label{tab:lit_comparison}
-\begin{tabular}{lllcccc}
+\caption{Unified summary of all seven evaluated models, representations, losses, optimisers, regularisation, early stopping, trainable parameter counts, and random seeds.}
+\label{tab:method_summary}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccccc}
 \toprule
-\textbf{Study} & \textbf{DOI} & \textbf{Method / Biomarkers} & \textbf{Validation} & \textbf{Sensitivity} & \textbf{FPR/h} & \textbf{AUC-ROC} \\
+Setting & \makecell{Baseline\\(BP LogReg)} & \makecell{LogReg\\(Complexity)} & \makecell{LogReg\\(Full)} & \makecell{Random\\Forest} & \makecell{SVM\\(RBF)} & \makecell{PyTorch\\MLP} & \makecell{EEGNet\\(CNN)} \\
 \midrule
-Ren et al. (2022)~\cite{ren2022preictal} & 10.3389/fneur.2022.1016224 & Graph CNN on scalp EEG & Temporal Split & 88.2\% & 0.120 & 0.912 \\
-Jiang et al. (2023)~\cite{jiang2023phase} & 10.3389/fnins.2023.1191683 & Phase-Amplitude Coupling + RF & Cross-Seizure & 91.5\% & 0.084 & 0.938 \\
-Ibrahim et al. (2023)~\cite{ibrahim2023patient} & 10.3389/frsip.2023.1175305 & Spectral Entropy + SVM & LOSO CV & 89.0\% & 0.150 & 0.925 \\
-Kuhlmann et al. (2018)~\cite{kuhlmann2018seizure} & 10.3389/s41582-018-0055-2 & Meta-Analysis / Benchmark & Patient-wise & 75--90\% & 0.1--0.5 & 0.85--0.95 \\
-\textbf{Ours (Baseline LogReg)} & --- & \textbf{170d Biomarkers (Welch + Hjorth)} & \textbf{LOSO CV} & $\mathbf{100.0\%}$ & $\mathbf{0.000}$ & $\mathbf{0.9966}$ \\
-\textbf{Ours (EEGNet)} & --- & \textbf{End-to-End Raw EEG ($17 \times 7680$)} & \textbf{LOSO CV} & $\mathbf{100.0\%}$ & $\mathbf{2.000}$ & $\mathbf{0.9761}$ \\
+Input & 90d BP & 90d Comp. & 180d Full & 180d Full & 180d Full & 180d Full & $1\times 18\times 1280$ \\
+Scaler (train only) & \texttt{StdScaler} & \texttt{StdScaler} & \texttt{StdScaler} & \texttt{StdScaler} & \texttt{StdScaler} & \texttt{StdScaler} & Per-ch $z$-score \\
+Loss / criterion & L2 LogLoss & L2 LogLoss & L2 LogLoss & Gini & Hinge (Platt) & \makecell{Weighted\\BCEWithLogits} & \makecell{Weighted\\BCEWithLogits} \\
+Class balance & \texttt{balanced} & \texttt{balanced} & \texttt{balanced} & \texttt{balanced} & \texttt{balanced} & \texttt{pos\_weight} & \texttt{pos\_weight} \\
+Optimiser / LR & L-BFGS & L-BFGS & L-BFGS & -- & SMO & \makecell{Adam $10^{-3}$\\CosineAnneal} & \makecell{Adam $10^{-3}$\\CosineAnneal} \\
+Regularisation & $C{=}1.0$ & $C{=}1.0$ & $C{=}1.0$ & \makecell{300 trees\\min\_leaf=2} & \makecell{$C{=}1.0$\\$\gamma{=}$scale} & \makecell{WD $10^{-4}$, BN,\\Dropout 0.4} & \makecell{WD $10^{-4}$, BN,\\Drop 0.5, MaxNorm} \\
+Batch / max ep. & Full & Full & Full & -- & Full & 32 / 80 & 64 / 50 \\
+Early stopping & -- & -- & -- & -- & -- & val\_loss ($p{=}15$) & val\_loss ($p{=}12$) \\
+Trainable params & 91 & 91 & 181 & (300 trees) & (SVs) & 31,873 & 2,033 \\
+Seeds & 42,123,999 & 42,123,999 & 42,123,999 & 42,123,999 & 42,123,999 & 42,123,999 & 42,123,999 \\
 \bottomrule
 \end{tabular}
-\end{table*}
+\end{adjustbox}
+\end{table}
 
-Table~\ref{tab:lit_comparison} benchmarks our results against published findings. Our pipeline matches and exceeds published benchmarks on patient \texttt{chb01}. Crucially, while some published works employ random segment splitting that inflates reported accuracy through autocorrelation leakage, our results are achieved under strict LOSO cross-validation with zero test leakage.
+\subsection{Baseline}
+The baseline was L2-regularised logistic regression (\texttt{C=1.0}, \texttt{class\_weight='balanced'}) trained solely on the 90 relative band-power features inside a \texttt{scikit-learn} \texttt{Pipeline} with \texttt{StandardScaler}. It is simple, tuned to comparable effort (no test-set grid search on any model), and evaluated on the exact same splits, windows, thresholds-tuning procedure, and metrics as every other model. To separate the contribution of complexity features from model capacity, we also ran the exact same logistic regression on the 90 complexity features and on all 180 features.
 
-% ---------------------------------------------------------------------------
-\section{Limitations and Clinical Translation}
-While our results demonstrate high internal validity, an honest translation analysis requires highlighting key caveats:
+\subsection{Non-Linear Classical and Deep Models}
+\begin{itemize}
+  \item \textbf{Random Forest~\cite{breiman2001random}:} 300 trees, \texttt{min\_samples\_leaf=2}, \texttt{class\_weight='balanced'}.
+  \item \textbf{SVM (RBF)~\cite{chang2011libsvm}:} Radial-basis kernel ($C{=}1.0$, $\gamma{=}\text{scale}$, \texttt{class\_weight='balanced'}) with Platt calibration (\texttt{probability=True}) for continuous scores.
+  \item \textbf{PyTorch MLP:} Two hidden blocks (\texttt{Linear}$\to$\texttt{BatchNorm1d}$\to$\texttt{ReLU}$\to$\texttt{Dropout(0.4)}) of widths $128$ and $64$, terminating in a single raw logit trained with \texttt{BCEWithLogitsLoss(pos\_weight)} ($31{,}873$ trainable parameters).
+  \item \textbf{EEGNet~\cite{lawhern2018eegnet}:} Temporal convolution ($F_1{=}8$, kernel $(1,64)$), depthwise spatial convolution ($D{=}2$, kernel $(18,1)$, $F_2{=}16$), \texttt{BatchNorm2d}, ELU, \texttt{AvgPool2d(1,4)}, \texttt{Dropout(0.5)}, followed by separable temporal convolution (kernel $(1,16)$ + $(1,1)$), \texttt{AvgPool2d(1,8)}, \texttt{Dropout(0.5)}, and a single-logit linear head with max-norm constraints ($1.0$ depthwise, $0.25$ classifier; $2{,}033$ trainable parameters). Dimension tracing ran in \texttt{eval()} with \texttt{torch.no\_grad()} so BatchNorm running statistics were never altered during initialisation. Best validation-loss checkpoints were cloned to CPU and saved safely (\texttt{weights\_only=True}).
+\end{itemize}
+
+\section{Validation Strategy}
+\label{sec:validation}
+We used a strictly leak-free \textbf{3-way disjoint patient-specific LOSO protocol} (\texttt{src/evaluation/loso.py}). Preictal state ($y{=}1$) was defined as $[t_{\text{onset}} - (\text{SOP} + \text{SPH}),\, t_{\text{onset}} - \text{SPH}]$ with $\text{SPH} = 5$~min and $\text{SOP} = 30$~min ($[-35, -5]$~min before onset). The interictal pool ($y{=}0$, $\geq 4$~h from every seizure) was ordered chronologically and partitioned into $K$ contiguous blocks matching the patient's $K$ valid seizures. For each fold $k \in \{0,\dots,K{-}1\}$:
+\begin{itemize}
+  \item \textbf{Test fold:} held-out seizure $k$ and contiguous interictal block $k$.
+  \item \textbf{Inner validation fold:} seizure $(k{+}1) \bmod K$ and contiguous interictal block $(k{+}1) \bmod K$.
+  \item \textbf{Training fold:} the remaining $K{-}2$ seizures and $K{-}2$ interictal blocks.
+\end{itemize}
+Explicit Python assertions verified zero index overlap and zero seizure overlap between train, validation, and test in every fold. A fresh model instance was trained per fold. The neural models used the inner validation fold for early stopping (minimising validation loss). For \emph{every} model, the binary alarm threshold was tuned exclusively on the inner validation fold by searching a combined uniform/quantile grid in $[0.05, 0.95]$ to maximise $\text{Sens} - 0.1\,\text{FPR/h}$ (breaking ties with window-level Youden's $J = \text{TPR}+\text{TNR}-1$), and then applied untouched to the test fold.
+
+\paragraph{Symmetric alarm rule.}
+Both preictal hits and interictal false alarms required exactly $k{=}3$ consecutive positive windows ($15$~s spanning preictal 5-s steps; $30$~s spanning interictal 10-s steps). After a false alarm event, a refractory period equal to $\text{SOP}=30$~min suppressed duplicate alerts within the same episode.
+
+\section{Metrics and Statistical Analysis}
+\label{sec:stats}
+We report both window-level ranking/classification metrics (pooled ROC-AUC, pooled PR-AUC, Precision, Recall/Sensitivity, Specificity, and F1-score) and clinical event-level metrics:
+\begin{itemize}
+  \item \textbf{Seizure sensitivity:} fraction of held-out seizures receiving a valid alarm inside SOP prior to SPH.
+  \item \textbf{FPR/h:} number of distinct false-alarm events divided by total interictal test hours.
+  \item \textbf{Poisson random predictor~\cite{schelter2006testing}:} Given an observed false-alarm rate $\lambda = \text{FPR/h}$ and SOP duration $T_{\text{SOP}} = 0.5$~h, the chance probability of triggering an alarm inside SOP is $P_{\text{chance}} = 1 - e^{-\lambda T_{\text{SOP}}}$. Statistical significance above chance was tested via exact one-sided binomial test.
+  \item \textbf{Paired block bootstrap:} Models were compared against the band-power baseline on pooled out-of-fold probabilities using $B = 1{,}000$ resamples of \emph{seizure episodes and 10-min contiguous interictal blocks} (never individual overlapping windows). We report the observed $\Delta\text{AUC}$, 95\% percentile CI, and true \textbf{two-sided} empirical $p$-value $p = \min(1,\, 2\min(P(\Delta \leq 0), P(\Delta \geq 0)))$.
+\end{itemize}
+
+\section{Software and Reproducibility}
+\label{sec:software}
+All experiments ran inside a clean Python virtual environment on Windows with an \textbf{NVIDIA GeForce GTX 1660 Ti} (6~GB VRAM, CUDA 12.4) using: Python \texttt{3.12.0}, PyTorch \texttt{2.6.0+cu124}, MNE \texttt{1.13.2}, scikit-learn \texttt{1.10.0}, SciPy \texttt{1.18.1}, NumPy \texttt{2.5.5}, pandas \texttt{3.1.2}, Matplotlib \texttt{3.11.2}, seaborn \texttt{0.13.2}, and torchinfo \texttt{1.8.0}. Deterministic seeding (\texttt{random}, \texttt{numpy}, \texttt{torch}, \texttt{cuda}, \texttt{cudnn.deterministic=True}, and seeded \texttt{DataLoader} generators) used seeds \texttt{[42, 123, 999]}. Complete code, notebooks, and frozen JSON summaries reside in the project repository (\texttt{checkpoint1\_data\_and\_baseline.py}, \texttt{checkpoint2\_models\_and\_eegnet.py}, \texttt{checkpoint3\_error\_analysis.py}).
+
+%============================================================
+\chapter{Results}
+\label{ch:results}
+%============================================================
+
+\section{Data Overview}
+Figure~\ref{fig:overview} summarises the curated cohort: 18 valid seizures across \texttt{chb01} (6), \texttt{chb05} (5), and \texttt{chb10} (7), paired with 6.00, 6.00, and 6.01~h of $\geq 4$~h separated interictal data respectively (12,457 total 10~s windows: 5,974 preictal, 6,483 interictal).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/multi_patient_dataset_overview.png}
+\caption{Cohort counts for \texttt{chb01}, \texttt{chb05}, and \texttt{chb10}: each patient provides 5--7 valid seizures and 6.0~h of strictly $\geq 4$~h separated interictal EEG with balanced class window totals.}
+\label{fig:overview}
+\end{figure}
+
+Figure~\ref{fig:eeg_waveform} contrasts a real interictal baseline window and a real preictal window from \texttt{chb01} on identical microvolt scales after zero-phase filtering and 128~Hz resampling. Figure~\ref{fig:biomarker_traj} shows the real channel-averaged preictal trajectories across all six \texttt{chb01} seizures compared with the patient's real interictal mean $\pm$ SD: relative delta power lies above baseline ($0.65$--$0.77$ vs.\ $0.640$), whereas relative gamma power ($0.006$--$0.019$ vs.\ $0.043$), spectral entropy ($0.57$--$0.64$ vs.\ $0.672$), and Hjorth mobility ($0.24$--$0.32$ vs.\ $0.434$) are consistently depressed throughout $[-35,-5]$~min.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/chb01_eeg_waveform_comparison.png}
+\caption{Filtered scalp EEG traces from \texttt{chb01} (10~s @ 128~Hz, $\mu$V, identical y-axes): the preictal segment displays lower-frequency rhythmic morphology compared with the higher-frequency interictal baseline.}
+\label{fig:eeg_waveform}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/chb01_biomarker_trajectory.png}
+\caption{Real channel-averaged biomarker trajectories across all 6 seizures of \texttt{chb01}: preictal delta power is elevated relative to interictal baseline, while gamma power, spectral entropy, and Hjorth mobility remain depressed throughout the SOP.}
+\label{fig:biomarker_traj}
+\end{figure}
+
+\section{Training Behaviour}
+Figure~\ref{fig:learning_curves} presents the training and inner-validation weighted BCE loss and ROC-AUC curves aggregated across all 54 LOSO fold--seed runs (18 folds $\times$ 3 seeds) for both neural architectures. For both models, training AUC rapidly approaches $1.00$ within 10 epochs while validation loss exhibits substantial cross-fold variance (wider shaded bands early in training) and triggers early stopping on harder folds before epoch 20--25. The apparent downward drop in mean validation loss after epoch $\approx 16$ reflects survivor bias across variable-length early-stopped curves: harder folds terminate early while easier folds continue to epoch 40--50.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.95\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/cp2_mlp_learning_curves.png}
+  \caption{PyTorch MLP (180d biomarkers, 31,873 params): rapid train convergence and high cross-fold validation variance.}
+\end{subfigure}
+\vspace{0.6em}
+\begin{subfigure}[b]{0.95\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/cp2_eegnet_learning_curves.png}
+  \caption{EEGNet (raw EEG $18\times 1280$, 2,033 params): narrower parameter budget yields mean validation AUC $\approx 0.85$--$0.90$ on surviving folds.}
+\end{subfigure}
+\caption{Training and inner-validation learning curves aggregated across 54 LOSO fold--seed runs; both neural models show strong overfitting tendency between training and validation loss, motivating validation-loss early stopping.}
+\label{fig:learning_curves}
+\end{figure}
+
+\section{Main Comparison with the Baseline}
+\label{sec:main-comparison}
+Table~\ref{tab:main} aggregates cohort results across all seven models and three seeds. Every model significantly exceeded the analytical Poisson random chance predictor at the cohort level ($p \leq 0.0001$, 18 seizures total). Figures~\ref{fig:cp2_bars}, \ref{fig:cp2_roc_pr}, and~\ref{fig:cp2_per_patient} show the aggregate comparison, ROC/PR curves, and patient-level breakdowns.
+
+\begin{table}[H]
+\centering
+\caption{Cohort-level leak-free LOSO results across \texttt{chb01}, \texttt{chb05}, and \texttt{chb10} (3 seeds: 42, 123, 999). Paired $\Delta$AUC compares each model against Baseline (BandPower LogReg) using 1,000 two-sided block-bootstrap resamples.}
+\label{tab:main}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccccc}
+\toprule
+Model & \makecell{Pooled\\ROC-AUC} & \makecell{Pooled\\PR-AUC} & \makecell{Pat.\ Mean\\AUC $\pm$ SD} & \makecell{Seizure\\Sens.\ (\%)} & FPR/h & \makecell{Poisson Chance\\(\%, $p$)} & \makecell{$\Delta$AUC [95\% CI]\\($p$, two-sided)} \\
+\midrule
+Baseline (BP LogReg)   & 0.7357 & 0.6580 & $0.7258 \pm 0.0867$ & $100.0 \pm 0.0$ & $1.111 \pm 0.207$ & 42.6\% ($<$0.0001) & Reference \\
+LogReg (Complexity)    & 0.7168 & 0.6539 & $0.7217 \pm 0.1071$ & $95.2 \pm 6.7$  & $1.110 \pm 0.314$ & 42.6\% ($<$0.0001) & $-0.0190$ [$-0.0720$, $+0.0367$] ($0.514$) \\
+LogReg (Full 180d)     & 0.7211 & 0.6499 & $0.7218 \pm 0.0935$ & $95.2 \pm 6.7$  & $1.055 \pm 0.283$ & 41.0\% ($<$0.0001) & $-0.0147$ [$-0.0544$, $+0.0248$] ($0.496$) \\
+Random Forest          & 0.7560 & 0.6781 & $0.7647 \pm 0.0651$ & $87.0 \pm 9.2$  & $1.111 \pm 0.078$ & 42.6\% ($0.0001$)  & $+0.0202$ [$-0.0241$, $+0.0641$] ($0.350$) \\
+SVM (RBF)              & \textbf{0.7596} & 0.6752 & $0.7615 \pm 0.0986$ & $93.3 \pm 9.4$  & $1.055 \pm 0.342$ & 41.0\% ($<$0.0001) & $+0.0239$ [$-0.0201$, $+0.0707$] ($0.268$) \\
+PyTorch MLP (ANN)      & 0.7504 & 0.6770 & $0.7386 \pm 0.0877$ & $86.7 \pm 5.9$  & $1.018 \pm 0.183$ & 39.9\% ($<$0.0001) & $+0.0147$ [$-0.0250$, $+0.0570$] ($0.456$) \\
+EEGNet (Raw EEG)       & 0.7018 & 0.6578 & $0.6980 \pm 0.0521$ & $84.6 \pm 9.5$  & $\mathbf{0.814 \pm 0.172}$ & 33.4\% ($<$0.0001) & $-0.0340$ [$-0.1147$, $+0.0431$] ($0.406$) \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{findingbox}
+No complexity feature set, non-linear classifier, neural network, or raw-EEG CNN significantly outperformed the 90-dimensional band-power logistic regression baseline under two-sided block bootstrap (all 95\% CIs span zero; $p = 0.268$--$0.514$), although every model significantly beat the analytical Poisson chance baseline ($p \leq 0.0001$).
+\end{findingbox}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/cp2_model_comparison_bars.png}
+\caption{Cohort pooled AUC-ROC, seizure-level sensitivity, and FPR/h across all seven models (error bars: SD across patients). RBF SVM attains the highest pooled AUC ($0.760$), the band-power baseline achieves the highest sensitivity ($100.0\%$), and EEGNet yields the lowest FPR/h ($0.814$).}
+\label{fig:cp2_bars}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/cp2_roc_pr_curves.png}
+\caption{Pooled out-of-fold ROC and PR curves across all three patients: all seven models cluster closely between ROC-AUC $0.702$ and $0.760$ and PR-AUC $0.650$ and $0.678$, well above no-skill chance.}
+\label{fig:cp2_roc_pr}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/cp2_per_patient_comparison.png}
+\caption{Per-patient LOSO performance across three seeds: performance varies strongly by patient, with \texttt{chb01} and \texttt{chb05} substantially easier to rank (AUC $0.72$--$0.86$) than the youngest case \texttt{chb10} (AUC $0.59$--$0.68$).}
+\label{fig:cp2_per_patient}
+\end{figure}
+
+Figure~\ref{fig:cp2_poisson} plots every model's cohort operating point against the analytical Poisson chance curve, and Figure~\ref{fig:cp2_cms} displays the pooled confusion matrices with both raw window counts and row-normalised percentages.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/cp2_models_vs_poisson.png}
+\caption{Cohort operating points versus the analytical Poisson random predictor ($\text{SOP}=30$~min): all seven models lie well above the chance curve ($p \leq 0.0001$), with EEGNet occupying the lowest-FPR/h position.}
+\label{fig:cp2_poisson}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/cp2_confusion_matrices.png}
+\caption{Pooled window-level confusion matrices showing raw counts and row-normalised percentages (6,483 interictal, 5,974 preictal windows): moderate window recall ($48.0\%$--$62.8\%$) and specificity ($69.8\%$--$77.2\%$) produce substantially higher event-level sensitivity once temporal smoothing ($k{=}3$) is applied.}
+\label{fig:cp2_cms}
+\end{figure}
+
+\section{Test of the Hypothesis}
+Figure~\ref{fig:bootstrap} presents the two-sided block-bootstrap forest plot testing our hypothesis directly. Every 95\% confidence interval crosses $\Delta\text{AUC} = 0$: complexity biomarkers alone yielded $\Delta\text{AUC} = -0.0190$ ($[-0.0720,+0.0367]$, $p=0.514$), though patient-level effects diverged sharply ($+0.0567$ on \texttt{chb01}, $-0.0528$ on \texttt{chb05}, $-0.0161$ on \texttt{chb10}). Random forest ($+0.0202$, $p=0.350$), RBF SVM ($+0.0239$, $p=0.268$), PyTorch MLP ($+0.0147$, $p=0.456$), and EEGNet ($-0.0340$, $p=0.406$) likewise showed no statistically significant superiority over the simple band-power baseline.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\linewidth]{figures/cp2_bootstrap_ci.png}
+\caption{Paired block-bootstrap forest plot ($\Delta\text{AUC}$ relative to BandPower LogReg, 1,000 resamples of seizure episodes and 10-min interictal blocks): all six confidence intervals include zero, rejecting superiority of complex or deep models at $\alpha=0.05$.}
+\label{fig:bootstrap}
+\end{figure}
+
+\section{Decision Layer / Alarm Evaluation}
+Using validation-tuned thresholds (never touching test folds) with the symmetric $k{=}3$ consecutive rule and 30-min refractory period, Figure~\ref{fig:timeline} illustrates the real fold-aligned out-of-fold alarm probability trajectory for the baseline on \texttt{chb01}. Preictal blocks exhibit sustained elevated probabilities triggering timely alerts prior to SPH, whereas interictal segments produce 5 false-alarm bursts across 6.00~h ($0.833$~FPR/h).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/chb01_cp2_alarm_timeline_baseline.png}
+\caption{Out-of-fold alarm probability timeline for Baseline (BandPower LogReg) on \texttt{chb01} across all 6 held-out seizures and 6.00~h of $\geq 4$~h interictal EEG: every seizure is anticipated before the 5-min SPH, alongside 5 interictal false-alarm events ($0.833$~FPR/h).}
+\label{fig:timeline}
+\end{figure}
+
+\section{Error Analysis}
+Checkpoint~3 audited the objectively top-ranked model by cohort pooled AUC (\textbf{RBF SVM}, pooled AUC $0.7596$; seed 42 per-patient AUCs: $0.8603$ on \texttt{chb01}, $0.7988$ on \texttt{chb05}, $0.6254$ on \texttt{chb10}).
+
+\paragraph{Per-seizure outcomes and lead times.}
+Across 18 held-out seizures, RBF SVM predicted \textbf{17/18 (94.4\%)}, missing one seizure in \texttt{chb05} (Figure~\ref{fig:cp3_seiz}). Among the 17 predicted seizures, real alarm lead time to seizure onset averaged \textbf{$27.8 \pm 8.4$~min} (median $33.4$~min, range $11.1$--$34.7$~min), with 100\% of hits exceeding the 5-min SPH (Figure~\ref{fig:cp3_lead}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/cp3_per_seizure_breakdown.png}
+\caption{Per-seizure HIT/MISS audit for RBF SVM across all 18 seizures: 17 seizures are anticipated prior to SPH (green), while one \texttt{chb05} seizure is missed (red).}
+\label{fig:cp3_seiz}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{figures/cp3_lead_time_histogram.png}
+\caption{Distribution of real alarm lead times across the 17 predicted seizures: every hit occurs well before the 5-min SPH (mean $27.8$~min, median $33.4$~min).}
+\label{fig:cp3_lead}
+\end{figure}
+
+\paragraph{False-alarm temporal clustering.}
+Across 18.01~h of interictal test data, RBF SVM emitted 19 false-alarm events ($1.055$~FPR/h): 4 in \texttt{chb01} ($0.667$/h; $n<5$, insufficient for clustering inference), 6 in \texttt{chb05} ($1.000$/h; $\text{CV}=1.60$, $\text{Fano}=1.51$), and 9 in \texttt{chb10} ($1.499$/h; $\text{CV}=1.65$, $\text{Fano}=1.40$). Both patients meeting the $n \geq 5$ statistical gate exhibited strongly \textbf{clustered (bursty)} false alarms ($\text{CV}>1.2$, $\text{Fano}>1.3$).
+
+\paragraph{Biomarker ablation and spatial channel importance.}
+Figure~\ref{fig:cp3_ablation} displays the true column-drop ablation averaged across all three patients (Random Forest, 100 trees, full 180d AUC $=0.7645$). Dropping $\gamma$ power caused the largest degradation ($\Delta\text{AUC}=-0.0153 \pm 0.0150$), followed by $\theta$ ($-0.0110 \pm 0.0027$) and all band powers ($-0.0099 \pm 0.0031$). Conversely, dropping Hjorth parameters ($\Delta\text{AUC}=+0.0112 \pm 0.0140$) or retaining \emph{band powers only} ($+0.0115 \pm 0.0109$) slightly raised mean AUC. Figure~\ref{fig:cp3_channels} shows single-channel pooled AUC across all 18 exact channels: midline \texttt{FZ-CZ} ranked highest ($0.7885 \pm 0.0892$), followed by \texttt{P7-O1} ($0.7293$), \texttt{F4-C4} ($0.7181$), \texttt{C3-P3} ($0.7099$), and \texttt{F3-C3} ($0.7080$), while \texttt{FP2-F8} ($0.5569$), \texttt{P8-O2} ($0.5692$), and \texttt{T8-P8} ($0.5746$) ranked lowest.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/cp3_ablation_study.png}
+\caption{Cohort-averaged column-drop biomarker ablation (Random Forest, full 180d AUC $=0.7645$): $\gamma$ and $\theta$ relative powers contribute the largest drops when removed, whereas Hjorth parameters slightly dilute performance when combined with band powers.}
+\label{fig:cp3_ablation}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/cp3_channel_heatmap.png}
+\caption{Single-channel pooled LOSO AUC averaged across all three patients over the exact 18 bipolar channels: midline \texttt{FZ-CZ} ($0.789$) exceeds the 18-channel full-model mean ($0.760$), indicating substantial inter-channel redundancy and noise.}
+\label{fig:cp3_channels}
+\end{figure}
+
+%============================================================
+\chapter{Discussion}
+\label{ch:discussion}
+%============================================================
+
+\section{Summary of Main Findings}
 \begin{enumerate}
-    \item \textbf{Single-Patient Focus:} Patient \texttt{chb01} has distinct, stereotypical preictal slowing and high signal-to-noise ratio. Cross-patient generalization remains challenging due to inter-subject heterogeneity in epileptogenic etiology, cranial impedance, and electrode placement.
-    \item \textbf{Class Imbalance in Ambulatory Monitoring:} In continuous multi-day outpatient recording, interictal hours outnumber preictal minutes by $>100:1$. Even an FPR of $0.05/\text{h}$ translates to $\approx 1.2$ false alarms daily, which may cause compliance degradation over extended monitoring.
-    \item \textbf{Wearable Hardware Feasibility:} Logistic regression on 170 biomarkers requires negligible compute ($<0.1$~s inference, $<1$~MB memory), making it directly deployable on ultra-low-power microcontrollers (e.g., ARM Cortex-M), whereas EEGNet requires floating-point matrix multiplications.
+  \item \textbf{Eliminating leakage reveals realistic difficulty:} Once per-file $z$-scoring, overlapping train/val splits, and $<4$~h interictal files were removed, cohort pooled AUC dropped to $0.702$--$0.760$ across seven models (versus near-1.0 scores typical of leaky pipelines).
+  \item \textbf{Every model beats random chance:} All seven models achieved significant event-level prediction above the analytical Poisson baseline ($p \leq 0.0001$, sensitivity $84.6\%$--$100.0\%$ at $0.814$--$1.111$~FPR/h vs.\ chance $33.4\%$--$42.6\%$).
+  \item \textbf{Null hypothesis result vs.\ fair baseline:} None of the complexity biomarkers, non-linear ensembles/kernels, PyTorch MLP, or raw-EEG EEGNet significantly outperformed 90d band-power logistic regression under two-sided block bootstrap ($p = 0.268$--$0.514$).
+  \item \textbf{Strong patient heterogeneity:} Complexity features substantially improved \texttt{chb01} ($+5.7$ pts AUC) yet hurt \texttt{chb05} ($-5.3$ pts) and \texttt{chb10} ($-1.6$ pts); \texttt{chb10} (age 3) remained markedly harder across all models (AUC $0.59$--$0.68$).
+  \item \textbf{Clustered false alarms limit readiness:} In both patients with $n \geq 5$ false-alarm events (\texttt{chb05}, \texttt{chb10}), alerts were strongly bursty ($\text{CV}>1.59$, $\text{Fano}>1.40$), yielding $\approx 1$~FPR/h (roughly 24 alerts/day extrapolated).
 \end{enumerate}
 
-% ---------------------------------------------------------------------------
-\section{Conclusion}
-In this project, we designed, implemented, and validated an end-to-end, leak-free seizure prediction system for scalp EEG under strict Leave-One-Seizure-Out cross-validation. We systematically compared 170 neurophysiological biomarkers across linear, ensemble, kernel, and neural architectures, and benchmarked against end-to-end raw EEG learning with EEGNet. 
+\section{Interpretation}
+The sharp contrast between real trajectories in \texttt{chb01} (depressed gamma, entropy, and Hjorth mobility) and mixed effects across \texttt{chb05}/\texttt{chb10} demonstrates why single-patient claims mislead in seizure prediction. The fact that \texttt{FZ-CZ} alone ($0.789$) matched or exceeded the full 18-channel model ($0.760$) suggests that in a small-sample LOSO regime ($4$--$6$ training seizures per fold), high-dimensional representations ($180$ features or $31{,}873$ MLP weights) suffer from estimation variance and channel redundancy. That \emph{EEGNet} ($2{,}033$ parameters) achieved the \textbf{lowest false-alarm rate} ($0.814$~FPR/h) despite the lowest pooled AUC ($0.702$) suggests that raw temporal/spatial filtering may reject transient broadband artefacts differently from summary spectral features, though this remains a hypothesis requiring larger multi-day testing.
 
-Key scientific takeaways:
+Similarly, the survivor-bias drop in the averaged learning curves (Figure~\ref{fig:learning_curves}) underscores strong inter-seizure distribution shift: one held-out validation seizure can resemble training seizures (reaching val AUC $\approx 1.0$) while another differs markedly (stopping early at higher loss). Finally, the observed false-alarm clustering ($\text{Fano}=1.40$--$1.51$) is consistent with slow physiological state shifts (e.g.\ sleep--wake transitions or drowsiness) producing extended windows of elevated false preictal probability~\cite{kuhlmann2018seizure, ren2022evaluation}; we speculate that explicit vigilance/circadian features could mitigate these bursts, though CHB-MIT does not annotate sleep stages.
+
+\section{Comparison with Published Work}
+Direct numerical comparison across seizure-prediction studies is unreliable whenever datasets, horizons, interictal separation, post-processing rules, or validation splits differ~\cite{kuhlmann2018seizure, ren2022evaluation}. For context, \citet{truong2018convolutional} evaluated STFT CNNs on 13 CHB-MIT patients with 30-s windows, $\text{SPH}=5$~min, $\text{SOP}=30$~min, and $\geq 4$~h interictal separation, reporting \textbf{81.2\% sensitivity and 0.16~FPR/h}. Our EEGNet achieved comparable sensitivity ($84.6\%$) but a $5\times$ higher false-alarm rate ($0.814$~FPR/h). Three concrete factors likely explain this gap: (1)~our cohort includes only 3 patients (with \texttt{chb10} at age~3 being unusually noisy), (2)~we used raw time-domain tensors without STFT normalisation or heavy data augmentation, and (3)~our decision rule used a shorter $k{=}3$ trigger with validation-only tuning rather than post-hoc threshold optimisation. We therefore do \emph{not} claim to match or surpass Truong et al.'s clinical false-alarm performance.
+
+\section{Limitations}
+\begin{itemize}
+  \item \textbf{Data size and diversity:} Only 3 of 24 CHB-MIT cases (18 seizures, 18.01~h interictal) were evaluated due to GPU compute constraints, limiting statistical power in the paired block bootstrap and leaving generalisation across the full cohort unverified.
+  \item \textbf{Labels and physiological confounds:} CHB-MIT lacks sleep-stage, medication-tapering, and artefact annotations. Preictal vs.\ interictal differences could partially reflect circadian or drowsiness differences between selected recordings~\cite{kuhlmann2018seizure}.
+  \item \textbf{Validation constraints:} Using 18.01~h of curated $\geq 4$~h interictal blocks under-represents rare ambulatory artefacts and yields a $\sim 1{:}1$ window ratio rather than the real-world $>100{:}1$ imbalance.
+  \item \textbf{Models and tuning:} Hyperparameters were kept at principled defaults without nested cross-validated tuning, and neither STFT spectrograms, data augmentation, nor phase-amplitude coupling features were evaluated.
+  \item \textbf{Generalisation:} All models are strictly patient-specific; cross-patient transfer was not tested.
+\end{itemize}
+
+\section{Future Work}
+Priorities for clinical translation include: (1)~scaling the leak-free harness to all eligible CHB-MIT patients and an independent dataset (e.g.\ Siena); (2)~running continuous chronological testing over entire multi-day recordings including transition periods; (3)~comparing raw-EEG EEGNet against STFT-2D CNNs~\cite{truong2018convolutional} and multiresolution wavelet CNNs~\cite{ibrahim2023multiresolution} with train-only augmentation; (4)~adding circadian/time-of-day priors and longer temporal smoothing ($k$-of-$n$) to reduce clustered false alarms; and (5)~evaluating patient-specific channel selection inspired by the dominance of \texttt{FZ-CZ}.
+
+%============================================================
+\chapter{Conclusions}
+\label{ch:conclusions}
+%============================================================
+
 \begin{enumerate}
-    \item \textbf{Linear Baseline Optimality:} Linear logistic regression on domain-grounded biomarkers achieves near-perfect performance ($\text{AUC} = 0.9966$, $100\%$ sensitivity, $0.000$ FPR/h). Paired bootstrap testing confirms that non-linear and deep models do not offer statistically significant improvements.
-    \item \textbf{Deep Learning Feasibility:} EEGNet achieves competitive performance ($\text{AUC} = 0.9761$) directly from raw temporal tensors, confirming that convolutional layers can autonomously recover preictal oscillatory features without manual extraction.
-    \item \textbf{Clinical Viability:} Error analysis confirms a robust 30-minute lead time, low false alarm rate, and spatial concordance with the patient's epileptogenic zone.
+  \item[\textbf{O1.}] We built and verified a reproducible, zero-leakage multi-patient CHB-MIT pipeline enforcing exact 18-channel alignment, $\geq 4$~h interictal separation, zero per-file normalisation leakage, 3-way disjoint LOSO splitting, validation-only threshold tuning, and a symmetric $k{=}3$ / 30-min refractory alarm rule across 18 seizures and 18.01~h of interictal EEG.
+  \item[\textbf{O2.}] Across three seeds, all seven models significantly outperformed the analytical Poisson random predictor ($p \leq 0.0001$), but neither complexity biomarkers ($\Delta\text{AUC}=-0.0190$, $p=0.514$), RBF SVM ($+0.0239$, $p=0.268$), random forest ($+0.0202$, $p=0.350$), PyTorch MLP ($+0.0147$, $p=0.456$), nor raw-EEG EEGNet ($-0.0340$, $p=0.406$) achieved statistically significant superiority over the simple 90d band-power baseline.
+  \item[\textbf{O3.}] Error analysis of RBF SVM showed 17/18 seizures predicted (94.4\%) with a mean real lead time of $27.8 \pm 8.4$~min (100\% $\geq$ SPH), significant bursty false-alarm clustering in \texttt{chb05} and \texttt{chb10} ($\text{CV}>1.59$, $\text{Fano}>1.40$), strongest ablation sensitivity to $\gamma$ and $\theta$ band powers, and highest single-channel AUC on \texttt{FZ-CZ} ($0.789$).
 \end{enumerate}
 
-All code, data extraction pipelines, evaluation harnesses, and figures are fully reproducible and accessible in the project repository.
+%============================================================
+\appendix
+%============================================================
 
-\bibliographystyle{IEEEtran}
-\bibliography{references}
+\chapter{Reproduction Table}
+\label{app:repro}
+
+\begin{table}[H]
+\centering
+\caption{Key methodological adaptations relative to \citet{segal2025personalized} and \citet{truong2018convolutional}.}
+\label{tab:repro}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabularx}{\linewidth}{@{}lXXX@{}}
+\toprule
+Step & Paper says & I did & Why \\
+\midrule
+Dataset & \citet{segal2025personalized}: multi-centre scalp EEG; \citet{truong2018convolutional}: 13 CHB-MIT patients & 3 CHB-MIT patients (\texttt{chb01}, \texttt{chb05}, \texttt{chb10}), 18 valid seizures & Single-GPU compute budget with 3 independent seeds \\
+Interictal rule & \citet{truong2018convolutional}: $\geq 4$~h from any seizure & Exact timeline check $\geq 4.0$~h before and after every seizure & Prevents postictal/preictal contamination \\
+Filtering & \citet{truong2018convolutional}: notch 60~Hz, exclude 57--63~Hz & IIR notch 60~Hz ($Q{=}30$) + 4th-order Butterworth $[0.5, 45]$~Hz & Suppresses drift, EMG, and US powerline noise \\
+Sampling / window & \citet{segal2025personalized}: 4--10~s optimal; \citet{truong2018convolutional}: 30~s STFT & 128~Hz, 10~s windows (50\% preictal, 0\% interictal overlap) & Matches Segal et al.\ and keeps EEGNet compact \\
+Normalisation & \citet{truong2018convolutional}: per-frequency standardisation & Train-only \texttt{StandardScaler} / per-ch $z$-score inside each fold & Eliminates future ictal leakage from per-file scaling \\
+Biomarkers & \citet{segal2025personalized}: spectral entropy, Hjorth mobility, band powers & Relative $\delta$--$\gamma$, slow/fast ratio, spectral entropy, Hjorth (log-Act, Mob, Comp) & Reproduces core feature family with clean 90d vs.\ 90d split \\
+Deep model & \citet{truong2018convolutional}: 3-block STFT 2D-CNN & Raw-EEG EEGNet~\cite{lawhern2018eegnet} (2,033 params) & Tests end-to-end learning without STFT engineering \\
+Validation & \citet{truong2018convolutional}: LOSO, SPH 5 / SOP 30~min & 3-way disjoint LOSO (train / inner-val / test), SPH 5 / SOP 30~min & Prevents validation-set and threshold leakage \\
+\bottomrule
+\end{tabularx}
+\end{adjustbox}
+\end{table}
+
+\chapter{Literature Table}
+\label{app:literature}
+
+\begin{table}[H]
+\centering
+\caption{Verified peer-reviewed sources cited in this report, with DOIs (or proceedings venue for ICML 2010).}
+\label{tab:lit}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{p{3.6cm}p{2.6cm}p{3.2cm}p{3.3cm}p{3.1cm}}
+\toprule
+Reference & Data & Method & Main result & Limitation \\
+\midrule
+\citet{kuhlmann2018seizure} \newline \tiny\texttt{10.1038/s41582-018-0055-2} & Review (intracranial \& scalp) & Guidelines, horizons, benchmarks & Formalised leak-free seizure prediction standards & Perspective review; no new experiments \\
+\citet{mormann2007seizure} \newline \tiny\texttt{10.1093/brain/awl241} & Review (iEEG \& scalp) & Critical survey of prediction methods & Catalogued statistical pitfalls and over-optimism & Pre-deep-learning era \\
+\citet{schelter2006testing} \newline \tiny\texttt{10.1063/1.2137623} & Long-term EEG & Analytical Poisson random predictor & Exact chance sensitivity $1-e^{-\lambda T_{\text{SOP}}}$ & Assumes stationary Poisson alarms \\
+\citet{ren2022evaluation} \newline \tiny\texttt{10.3389/fneur.2022.1016224} & CHB-MIT & Evaluation of SOTA EEG prediction models & Highlights SPH/SOP \& post-processing sensitivity & Focuses on comparison rather than new biomarker \\
+\citet{segal2025personalized} \newline \tiny\texttt{10.3389/fnins.2025.1526963} & Long-term scalp EEG & Preictal feature characterisation (4--10~s) & Spectral entropy \& Hjorth mobility most consistent & Timing varies strongly across patients \\
+\citet{truong2018convolutional} \newline \tiny\texttt{10.1016/j.neunet.2018.04.018} & Freiburg, CHB-MIT, AES & STFT + 2D CNN, LOSO (SPH 5, SOP 30) & CHB-MIT: 81.2\% sens., 0.16~FPR/h & Selected 13/24 patients; spectrogram pipeline \\
+\citet{lawhern2018eegnet} \newline \tiny\texttt{10.1088/1741-2552/aace8c} & 4 BCI scalp EEG datasets & Compact depthwise/separable CNN (EEGNet) & Strong low-parameter BCI generalisation & Designed for short trials, not long preictal EEG \\
+\citet{ibrahim2023multiresolution} \newline \tiny\texttt{10.3389/frsip.2023.1175305} & Scalp EEG (CHB-MIT) & Multiresolution wavelet CNN & Captures multi-scale preictal patterns & Higher complexity than linear baselines \\
+\citet{hjorth1970eeg} \newline \tiny\texttt{10.1016/0013-4694(70)90143-4} & Scalp EEG & Time-domain variance descriptors & Defined Activity, Mobility, Complexity & Sensitive to broadband EMG artefacts \\
+\citet{inouye1991quantification} \newline \tiny\texttt{10.1016/0013-4694(91)90138-T} & Scalp EEG & Normalised Shannon PSD entropy & Quantified EEG spectral irregularity & Ignores temporal ordering inside window \\
+\citet{shoeb2010application} \newline \tiny ICML 2010, pp.~975--982 & CHB-MIT (24 patients) & Spectral filter-bank + SVM & Introduced CHB-MIT; seizure onset detection & Detection task, not prediction \\
+\citet{goldberger2000physiobank} \newline \tiny\texttt{10.1161/01.CIR.101.23.e215} & PhysioNet archives & Open biomedical signal resource & Standardised hosting for CHB-MIT (\texttt{10.13026/C2K01R}) & Resource paper \\
+\citet{breiman2001random} \newline \tiny\texttt{10.1023/A:1010933404324} & General tabular & Bagged decision tree ensemble & Robust non-linear baseline & Higher memory/latency than linear models \\
+\citet{chang2011libsvm} \newline \tiny\texttt{10.1145/1961189.1961199} & General tabular & Kernel SVM library (Platt scaling) & High-margin non-linear classification & Scales poorly to very large $N$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\chapter{Supplementary Analyses}
+\label{app:supp}
+
+\begin{table}[H]
+\centering
+\caption{Detailed per-patient results across three random seeds (\texttt{42, 123, 999}) for every model.}
+\label{tab:per_patient_full}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{llccccc}
+\toprule
+Patient & Model & AUC (mean $\pm$ SD) & PR-AUC & Sens.\ (\%) & FPR/h & Val.\ thr. \\
+\midrule
+\multirow{7}{*}{\texttt{chb01}}
+ & Baseline (BP LogReg)   & $0.7925 \pm 0.0000$ & 0.6690 & 100.0 & 0.833 & 0.45 \\
+ & LogReg (Complexity)    & $0.8492 \pm 0.0000$ & 0.7992 & 100.0 & 0.667 & 0.53 \\
+ & LogReg (Full 180d)     & $0.8091 \pm 0.0000$ & 0.7409 & 100.0 & 0.667 & 0.49 \\
+ & Random Forest          & $0.8316 \pm 0.0017$ & 0.7636 & 100.0 & 1.000 & 0.63 \\
+ & SVM (RBF)              & $0.8596 \pm 0.0011$ & 0.8158 & 100.0 & 0.667 & 0.65 \\
+ & PyTorch MLP (ANN)      & $0.7933 \pm 0.0137$ & 0.7109 & 94.4  & 0.778 & 0.59 \\
+ & EEGNet (Raw EEG)       & $0.7489 \pm 0.0326$ & 0.7001 & 88.9  & 0.667 & 0.54 \\
+\midrule
+\multirow{7}{*}{\texttt{chb05}}
+ & Baseline (BP LogReg)   & $0.7814 \pm 0.0000$ & 0.6792 & 100.0 & 1.166 & 0.58 \\
+ & LogReg (Complexity)    & $0.7286 \pm 0.0000$ & 0.6192 & 100.0 & 1.333 & 0.56 \\
+ & LogReg (Full 180d)     & $0.7642 \pm 0.0000$ & 0.6617 & 100.0 & 1.166 & 0.77 \\
+ & Random Forest          & $0.7862 \pm 0.0010$ & 0.6493 & 80.0  & 1.166 & 0.65 \\
+ & SVM (RBF)              & $0.7982 \pm 0.0004$ & 0.6436 & 80.0  & 1.000 & 0.72 \\
+ & PyTorch MLP (ANN)      & $0.8077 \pm 0.0122$ & 0.6939 & 80.0  & 1.055 & 0.68 \\
+ & EEGNet (Raw EEG)       & $0.7188 \pm 0.0372$ & 0.6342 & 93.3  & 1.055 & 0.56 \\
+\midrule
+\multirow{7}{*}{\texttt{chb10}}
+ & Baseline (BP LogReg)   & $0.6033 \pm 0.0000$ & 0.6263 & 100.0 & 1.332 & 0.77 \\
+ & LogReg (Complexity)    & $0.5872 \pm 0.0000$ & 0.5951 & 85.7  & 1.332 & 0.48 \\
+ & LogReg (Full 180d)     & $0.5921 \pm 0.0000$ & 0.5973 & 85.7  & 1.332 & 0.36 \\
+ & Random Forest          & $0.6764 \pm 0.0031$ & 0.6509 & 81.0  & 1.166 & 0.60 \\
+ & SVM (RBF)              & $0.6266 \pm 0.0010$ & 0.5855 & 100.0 & 1.499 & 0.45 \\
+ & PyTorch MLP (ANN)      & $0.6148 \pm 0.0332$ & 0.5884 & 85.7  & 1.221 & 0.66 \\
+ & EEGNet (Raw EEG)       & $0.6264 \pm 0.0233$ & 0.6724 & 71.4  & 0.722 & 0.61 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/chb05_cp3_false_alarm_iai.png}
+  \caption{\texttt{chb05}: 6 false alarms (CV $=1.60$, Fano $=1.51$).}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/chb10_cp3_false_alarm_iai.png}
+  \caption{\texttt{chb10}: 9 false alarms (CV $=1.65$, Fano $=1.40$).}
+\end{subfigure}
+\caption{Inter-alarm interval histograms for the two patients with $n \geq 5$ false-alarm events under RBF SVM, showing departure from a homogeneous Poisson exponential distribution toward clustered bursts.}
+\label{fig:iai_supp}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/chb01_cp2_feature_importance_rf.png}
+\caption{Top 20 Random Forest MDI feature importances on \texttt{chb01} using the exact 18-channel labels.}
+\label{fig:rf_imp_supp}
+\end{figure}
+
+\chapter{Use of AI Tools}
+\label{app:ai}
+
+\begin{table}[H]
+\centering
+\caption{Disclosure of AI tool usage in this project.}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Tool & Used for & How I checked it \\
+\midrule
+Antigravity (AI coding assistant) & Auditing the original pipeline for data leakage, refactoring preprocessing/models/evaluation modules, generating Matplotlib plots and notebooks, migrating the report to the official LaTeX template, and drafting the 1-minute script & Verified every code module via unit/smoke tests in \texttt{.venv}, inspected raw JSON results for NaNs and consistency, visually inspected generated PNG figures, verified every DOI via web lookup against publisher pages, and executed all notebooks end-to-end \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%------------------------------------------------------------
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
 
 \end{document}
