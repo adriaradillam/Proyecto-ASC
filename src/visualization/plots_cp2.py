@@ -2,271 +2,265 @@
 Extended Visualization Suite for Checkpoint 2.
 Applications of Soft Computing (ASC).
 
-New figures added for Checkpoint 2:
-  1. plot_learning_curves       — EEGNet training loss + validation AUC per epoch.
-  2. plot_model_comparison_bars — Bar chart comparing AUC, Sensitivity, FPR/h across models.
-  3. plot_bootstrap_ci          — Forest plot of paired bootstrap ΔAUCs with 95% CIs.
-  4. plot_feature_importance    — Top-N Random Forest feature importances.
-  5. plot_confusion_matrices    — Side-by-side normalised confusion matrices for all models.
-  6. plot_alarm_timeline        — Alarm events and seizure onsets on a continuous timeline.
-
-All outputs are saved to results/figures/ at 300 dpi.
-
-References:
-  - Kuhlmann et al. (2018), Nat Rev Neurol (DOI: 10.1038/s41582-018-0055-2)
-  - Lawhern et al. (2018), J Neural Eng (DOI: 10.1088/1741-2552/aace8c)
+Includes:
+  1. plot_learning_curves       — Train vs. Val Loss and Train vs. Val AUC (mean ± SD across runs).
+  2. plot_model_comparison_bars — Pooled AUC, Sensitivity, and FPR/h across models (mean ± SD over seeds).
+  3. plot_bootstrap_ci          — Block-bootstrap forest plot with 3-state significance (better/worse/n.s.).
+  4. plot_feature_importance    — Top-N Random Forest MDI importances (exact 18-channel names).
+  5. plot_confusion_matrices    — Confusion matrices showing BOTH raw counts and row-normalized %.
+  6. plot_alarm_timeline        — Real fold-aligned alarm timeline (zero hardcoded counts).
 """
 
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-import seaborn as sns
 from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Any, Dict, List, Optional
 
-from src.config import FIGURES_DIR
+import matplotlib.patches as mpatches
+import matplotlib.pyplot as plt
+import numpy as np
+import seaborn as sns
 
-# Shared plot style
 plt.rcParams.update({
     'font.family': 'sans-serif',
-    'font.size': 11,
-    'axes.labelsize': 12,
-    'axes.titlesize': 13,
-    'xtick.labelsize': 10,
-    'ytick.labelsize': 10,
-    'legend.fontsize': 10,
-    'figure.titlesize': 14,
+    'font.size': 10.5,
+    'axes.labelsize': 11.5,
+    'axes.titlesize': 12,
+    'xtick.labelsize': 9,
+    'ytick.labelsize': 9,
+    'legend.fontsize': 9,
+    'figure.titlesize': 13.5,
     'figure.dpi': 150,
-    'savefig.dpi': 300
+    'savefig.dpi': 300,
 })
 
 _PALETTE = {
-    'Baseline (LogReg)':          '#7f7f7f',
-    'Random Forest':               '#2ca02c',
-    'Support Vector Machine':      '#1f77b4',
-    'Multilayer Perceptron (ANN)': '#ff7f0e',
-    'EEGNet (Raw EEG)':            '#d62728',
+    'Baseline (BandPower LogReg)': '#4a5568',
+    'LogReg (Complexity Biomarkers)': '#38b2ac',
+    'LogReg (Full Biomarkers)': '#805ad5',
+    'Random Forest': '#2f855a',
+    'SVM (RBF)': '#2b6cb0',
+    'PyTorch MLP (ANN)': '#dd6b20',
+    'EEGNet (Raw EEG)': '#c53030',
 }
 
 
-# ---------------------------------------------------------------------------
-# 1. EEGNet Learning Curves
-# ---------------------------------------------------------------------------
+def _save_or_show(fig: plt.Figure, output_path: Optional[Path]) -> None:
+    if output_path is not None:
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(output_path, bbox_inches='tight', dpi=300)
+        plt.close(fig)
+    else:
+        plt.show()
+
+
+def _pad_and_stats(series_list: List[List[float]]) -> tuple:
+    """Pad variable-length early-stopped curves with NaN to compute mean ± SD per epoch."""
+    if not series_list:
+        return np.array([]), np.array([]), np.array([])
+    max_len = max(len(s) for s in series_list)
+    mat = np.full((len(series_list), max_len), np.nan, dtype=float)
+    for i, s in enumerate(series_list):
+        mat[i, :len(s)] = s
+    with np.errstate(all='ignore'):
+        mean = np.nanmean(mat, axis=0)
+        std = np.nanstd(mat, axis=0)
+    epochs = np.arange(1, max_len + 1)
+    return epochs, mean, std
+
 
 def plot_learning_curves(
-    curves: Dict[str, List[float]],
-    output_path: Optional[Path] = None
-):
+    curves_list: List[Dict[str, List[float]]],
+    model_name: str = "Deep Model",
+    output_path: Optional[Path] = None,
+) -> None:
     """
-    Plots EEGNet training loss and validation AUC curves per epoch.
-
-    Args:
-        curves: Dict with 'train_loss' and 'val_auc' lists (one value per epoch).
-        output_path: Save path; shown interactively if None.
+    Plot Train vs. Validation Loss and Train vs. Validation AUC (mean ± 1 SD across folds/seeds).
+    Accepts either a single curve dict or a list of curve dicts.
     """
-    epochs = np.arange(1, len(curves['train_loss']) + 1)
+    if isinstance(curves_list, dict):
+        curves_list = [curves_list]
+    if not curves_list:
+        return
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-    fig.suptitle("EEGNet Training Dynamics (Checkpoint 2)", fontweight='bold')
+    tr_loss_s = [c['train_loss'] for c in curves_list if c.get('train_loss')]
+    va_loss_s = [c['val_loss'] for c in curves_list if c.get('val_loss')]
+    tr_auc_s = [c['train_auc'] for c in curves_list if c.get('train_auc')]
+    va_auc_s = [c['val_auc'] for c in curves_list if c.get('val_auc')]
 
-    # Training loss
-    axes[0].plot(epochs, curves['train_loss'], color='#d62728', lw=2, label='Train Loss')
-    axes[0].set_title("Cross-Entropy Training Loss")
+    ep, tr_l_m, tr_l_s = _pad_and_stats(tr_loss_s)
+    _, va_l_m, va_l_s = _pad_and_stats(va_loss_s)
+    _, tr_a_m, tr_a_s = _pad_and_stats(tr_auc_s)
+    _, va_a_m, va_a_s = _pad_and_stats(va_auc_s)
+
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.4))
+    fig.suptitle(
+        f"{model_name} Training Dynamics (Mean ± SD across {len(tr_loss_s)} LOSO Folds × Seeds)",
+        fontweight='bold',
+    )
+
+    axes[0].plot(ep, tr_l_m, color='#2b6cb0', lw=2.0, label='Train Loss')
+    axes[0].fill_between(ep, tr_l_m - tr_l_s, tr_l_m + tr_l_s, color='#2b6cb0', alpha=0.16)
+    if len(va_l_m):
+        axes[0].plot(ep, va_l_m, color='#c53030', lw=2.0, linestyle='--', label='Val Loss (Early Stop)')
+        axes[0].fill_between(ep, va_l_m - va_l_s, va_l_m + va_l_s, color='#c53030', alpha=0.16)
+        best_ep = int(np.nanargmin(va_l_m)) + 1
+        axes[0].axvline(best_ep, color='gray', linestyle=':', lw=1.4, label=f'Min mean val loss (ep {best_ep})')
+    axes[0].set_title("Weighted BCEWithLogits Loss", fontweight='bold')
     axes[0].set_xlabel("Epoch")
     axes[0].set_ylabel("Loss")
-    axes[0].legend()
-    axes[0].grid(True, linestyle='--', alpha=0.5)
+    axes[0].legend(frameon=True, facecolor='white', fontsize=8.8)
+    axes[0].grid(True, linestyle='--', alpha=0.45)
 
-    # Validation AUC
-    axes[1].plot(epochs, curves['val_auc'], color='#2ca02c', lw=2, label='Val AUC-ROC')
-    best_epoch = int(np.argmax(curves['val_auc'])) + 1
-    best_auc = max(curves['val_auc'])
-    axes[1].axvline(best_epoch, color='gray', linestyle=':', lw=1.5,
-                    label=f'Best epoch {best_epoch} (AUC={best_auc:.4f})')
-    axes[1].set_title("Validation AUC-ROC (Early Stopping)")
+    if len(tr_a_m):
+        axes[1].plot(ep, tr_a_m, color='#2b6cb0', lw=2.0, label='Train AUC')
+        axes[1].fill_between(ep, np.clip(tr_a_m - tr_a_s, 0, 1), np.clip(tr_a_m + tr_a_s, 0, 1),
+                             color='#2b6cb0', alpha=0.16)
+    if len(va_a_m):
+        axes[1].plot(ep, va_a_m, color='#2f855a', lw=2.0, linestyle='--', label='Val AUC')
+        axes[1].fill_between(ep, np.clip(va_a_m - va_a_s, 0, 1), np.clip(va_a_m + va_a_s, 0, 1),
+                             color='#2f855a', alpha=0.16)
+    axes[1].set_title("ROC-AUC Learning Curve", fontweight='bold')
     axes[1].set_xlabel("Epoch")
     axes[1].set_ylabel("AUC-ROC")
-    axes[1].legend()
-    axes[1].grid(True, linestyle='--', alpha=0.5)
+    axes[1].set_ylim(0.35, 1.04)
+    axes[1].legend(loc='lower right', frameon=True, facecolor='white', fontsize=8.8)
+    axes[1].grid(True, linestyle='--', alpha=0.45)
 
     plt.tight_layout()
     _save_or_show(fig, output_path)
 
 
-# ---------------------------------------------------------------------------
-# 2. Multi-Model Comparison Bars
-# ---------------------------------------------------------------------------
-
 def plot_model_comparison_bars(
     results: Dict[str, Dict[str, float]],
-    output_path: Optional[Path] = None
-):
-    """
-    Side-by-side bar chart: AUC-ROC, Seizure Sensitivity, and FPR/h across models.
-
-    Args:
-        results: Dict mapping model_name -> aggregated metrics dict.
-                 Required keys: 'roc_auc_mean', 'seizure_sensitivity_mean', 'fpr_per_hour_mean'.
-        output_path: Save path; shown interactively if None.
-    """
+    title_suffix: str = "",
+    output_path: Optional[Path] = None,
+) -> None:
+    """Bar charts of pooled AUC-ROC, Seizure Sensitivity, and FPR/h (mean ± SD across seeds)."""
     models = list(results.keys())
-    n_models = len(models)
-    x = np.arange(n_models)
-    width = 0.25
-
-    aucs = np.array([results[m].get('roc_auc_mean', 0.0) for m in models], dtype=float)
-    sens = np.array([results[m].get('seizure_sensitivity_mean', 0.0) * 100 for m in models], dtype=float)
-    fprs = np.array([results[m].get('fpr_per_hour_mean', 0.0) for m in models], dtype=float)
-
-    auc_std  = np.array([results[m].get('roc_auc_std', 0.0) for m in models], dtype=float)
-    sens_std = np.array([results[m].get('seizure_sensitivity_std', 0.0) * 100 for m in models], dtype=float)
-    fpr_std  = np.array([results[m].get('fpr_per_hour_std', 0.0) for m in models], dtype=float)
-
+    x = np.arange(len(models))
     colors = [_PALETTE.get(m, '#333333') for m in models]
 
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5.2))
-    fig.suptitle("Model Comparison — LOSO Cross-Validation (Checkpoint 2)", fontweight='bold', y=1.02)
+    aucs = np.array([results[m]['auc'] for m in models], dtype=float)
+    auc_sd = np.array([results[m].get('auc_std', 0.0) for m in models], dtype=float)
+    sens = np.array([results[m]['sens'] * 100.0 for m in models], dtype=float)
+    sens_sd = np.array([results[m].get('sens_std', 0.0) * 100.0 for m in models], dtype=float)
+    fprs = np.array([results[m]['fpr_h'] for m in models], dtype=float)
+    fpr_sd = np.array([results[m].get('fpr_h_std', 0.0) for m in models], dtype=float)
 
-    max_fpr_top = float(np.max(fprs + fpr_std)) if len(fprs) > 0 else 1.0
-    fpr_ylim = (0.0, max(max_fpr_top * 1.18, 1.0))
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5.4))
+    fig.suptitle(f"Model Comparison — Leak-Free LOSO (Mean ± SD over 3 Seeds){title_suffix}", fontweight='bold', y=1.02)
 
-    panel_specs = [
-        (axes[0], aucs, auc_std,  1.0,   'AUC-ROC',                    'AUC-ROC (↑ better)',             (0.0, 1.12), '{:.3f}'),
-        (axes[1], sens, sens_std, 100.0, 'Seizure Sensitivity (%)',     'Seizure Sensitivity (↑ better)', (0.0, 115.0), '{:.1f}%'),
-        (axes[2], fprs, fpr_std,  None,  'False Alarms / Hour (FPR/h)', 'FPR/h (↓ better)',               fpr_ylim,     '{:.2f}'),
+    max_fpr = max(0.5, float(np.max(fprs + fpr_sd))) * 1.25
+    specs = [
+        (axes[0], aucs, auc_sd, 1.0, 'Pooled ROC-AUC', 'ROC-AUC (↑ better)', (0.0, 1.12), '{:.3f}'),
+        (axes[1], sens, sens_sd, 100.0, 'Seizure Sensitivity (%)', 'Sensitivity (↑ better)', (0.0, 118.0), '{:.1f}%'),
+        (axes[2], fprs, fpr_sd, None, 'False Predictions / Hour', 'FPR/h (↓ better)', (0.0, max_fpr), '{:.2f}'),
     ]
 
-    for ax, values, stds, upper_cap, ylabel, title, ylim, fmt_str in panel_specs:
-        lower_err = np.minimum(values, stds)
-        if upper_cap is not None:
-            upper_err = np.minimum(stds, np.maximum(0.0, upper_cap - values))
-        else:
-            upper_err = stds
-
+    for ax, vals, sds, cap, ylabel, title, ylim, fmt in specs:
+        low_e = np.minimum(vals, sds)
+        up_e = np.minimum(sds, np.maximum(0.0, cap - vals)) if cap is not None else sds
         bars = ax.bar(
-            x, values, width * 2.4, color=colors,
-            yerr=[lower_err, upper_err], capsize=4,
-            error_kw={'elinewidth': 1.4, 'ecolor': '#222222', 'capthick': 1.3},
-            alpha=0.88, edgecolor='white', linewidth=0.8
+            x, vals, width=0.62, color=colors,
+            yerr=[low_e, up_e], capsize=3.5, alpha=0.88, edgecolor='white',
+            error_kw={'elinewidth': 1.2, 'ecolor': '#222222'},
         )
         ax.set_xticks(x)
-        ax.set_xticklabels(models, rotation=18, ha='right', fontsize=9.5)
+        ax.set_xticklabels(models, rotation=24, ha='right', fontsize=8.5)
         ax.set_ylabel(ylabel)
         ax.set_title(title, fontweight='bold')
         ax.set_ylim(ylim)
         ax.grid(True, linestyle='--', alpha=0.4, axis='y')
-
-        # Place value labels above the top of the error bar cap so they never collide
-        for bar, v, u_err in zip(bars, values, upper_err):
-            top_y = v + u_err + 0.02 * ylim[1]
+        for bar, v, ue in zip(bars, vals, up_e):
             ax.text(
-                bar.get_x() + bar.get_width() / 2, top_y,
-                fmt_str.format(v), ha='center', va='bottom', fontsize=9, fontweight='bold'
+                bar.get_x() + bar.get_width() / 2, v + ue + 0.02 * ylim[1],
+                fmt.format(v), ha='center', va='bottom', fontsize=8.2, fontweight='bold'
             )
 
     plt.tight_layout()
     _save_or_show(fig, output_path)
 
 
-# ---------------------------------------------------------------------------
-# 3. Bootstrap CI Forest Plot
-# ---------------------------------------------------------------------------
-
 def plot_bootstrap_ci(
     bootstrap_results: Dict[str, Dict[str, Any]],
-    output_path: Optional[Path] = None
-):
-    """
-    Forest plot of paired bootstrap ΔAUCs (Model - Baseline) with 95% CIs.
-
-    Args:
-        bootstrap_results: Dict from compare_models_bootstrap():
-                           model_name -> {'mean_difference', 'ci_lower', 'ci_upper', 'is_significant'}.
-        output_path: Save path; shown interactively if None.
-    """
+    baseline_name: str = "Baseline (BandPower LogReg)",
+    title_suffix: str = "",
+    output_path: Optional[Path] = None,
+) -> None:
+    """Block/episode paired bootstrap forest plot showing better / worse / not significant."""
     models = list(bootstrap_results.keys())
-    means  = [bootstrap_results[m]['mean_difference'] for m in models]
+    obs = [bootstrap_results[m].get('observed_difference', bootstrap_results[m]['mean_difference']) for m in models]
     lowers = [bootstrap_results[m]['ci_lower'] for m in models]
     uppers = [bootstrap_results[m]['ci_upper'] for m in models]
-    sig    = [bootstrap_results[m]['is_significant'] for m in models]
+    pvals = [bootstrap_results[m]['p_value'] for m in models]
+    dirs = [bootstrap_results[m].get('direction', 'no_diff') for m in models]
 
     y_pos = np.arange(len(models))
+    dir_color = {'better': '#2f855a', 'worse': '#c53030', 'no_diff': '#4a5568'}
+    dir_marker = {'better': 'D', 'worse': 's', 'no_diff': 'o'}
+    dir_tag = {'better': 'better', 'worse': 'worse', 'no_diff': 'n.s.'}
 
-    fig, ax = plt.subplots(figsize=(9.5, max(4.5, len(models) * 1.25)))
+    fig, ax = plt.subplots(figsize=(10.2, max(4.6, len(models) * 0.85)))
     fig.suptitle(
-        "Paired Bootstrap ΔAUCs (Model − Logistic Regression Baseline)\n"
-        "95% Confidence Intervals via 1000 Bootstrap Replications",
-        fontweight='bold', fontsize=12.5
+        f"Paired Block-Bootstrap ΔAUC (Model − {baseline_name}){title_suffix}\n"
+        "95% CI across 1,000 resamples of seizure episodes & 10-min interictal blocks",
+        fontweight='bold', fontsize=12,
     )
 
-    for i, (m, mn, lo, hi, s) in enumerate(zip(models, means, lowers, uppers, sig)):
-        color = _PALETTE.get(m, '#333333')
-        marker = 'D' if s else 'o'
-        ax.errorbar(mn, i, xerr=[[mn - lo], [hi - mn]], fmt=marker,
-                    color=color, markersize=8.5, capsize=5, lw=2.2, elinewidth=2.2)
-        label_txt = f"ΔAUC = {mn:+.4f} ({'sig.' if s else 'n.s.'})"
-        ax.text(mn, i + 0.22, label_txt, va='bottom', ha='center',
-                fontsize=9.5, fontweight='bold', color=color)
+    for i, (m, d, lo, hi, p, dr) in enumerate(zip(models, obs, lowers, uppers, pvals, dirs)):
+        c = dir_color.get(dr, '#4a5568')
+        mk = dir_marker.get(dr, 'o')
+        ax.errorbar(d, i, xerr=[[max(0.0, d - lo)], [max(0.0, hi - d)]],
+                    fmt=mk, color=c, markersize=7.5, capsize=4.5, lw=2.0, elinewidth=2.0)
+        ax.text(
+            d, i + 0.22,
+            f"Δ={d:+.3f} (p={p:.3f}, {dir_tag[dr]})",
+            va='bottom', ha='center', fontsize=8.3, fontweight='bold', color=c,
+        )
 
-    ax.axvline(0, color='black', linestyle='--', lw=1.6, label='Baseline (ΔAUC = 0)')
+    ax.axvline(0.0, color='black', linestyle='--', lw=1.6)
     ax.set_yticks(y_pos)
-    ax.set_yticklabels(models, fontsize=10.5)
-    ax.set_ylim(-0.6, len(models) - 0.3)
+    ax.set_yticklabels(models, fontsize=9.5)
+    ax.set_ylim(-0.6, len(models) - 0.15)
+    span = max(0.02, max(uppers) - min(lowers))
+    ax.set_xlim(min(min(lowers) - 0.18 * span, -0.02), max(max(uppers) + 0.18 * span, 0.02))
+    ax.set_xlabel("ΔAUC-ROC (positive = model outperforms baseline)")
+    ax.grid(True, linestyle='--', alpha=0.45, axis='x')
 
-    min_x = min(lowers) - 0.0020
-    max_x = max(0.0018, max(uppers) + 0.0020)
-    ax.set_xlim(min_x, max_x)
-    ax.set_xlabel("ΔAUC-ROC (positive = better than baseline)")
-    ax.grid(True, linestyle='--', alpha=0.5, axis='x')
-
-    # Clean marker legend (no broken Unicode glyphs)
-    sig_handle = plt.Line2D([0], [0], marker='D', color='w', markerfacecolor='#555555',
-                            markersize=8, label='Significant (95% CI excludes 0)')
-    ns_handle  = plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='#888888',
-                            markersize=8, label='Not significant (n.s.)')
-    base_line  = plt.Line2D([0], [0], color='black', linestyle='--', lw=1.6,
-                            label='Baseline (ΔAUC = 0)')
-    ax.legend(handles=[sig_handle, ns_handle, base_line],
-              loc='lower right', frameon=True, facecolor='white', framealpha=0.92, fontsize=9.5)
+    handles = [
+        plt.Line2D([0], [0], marker='D', color='w', markerfacecolor='#2f855a', markersize=8, label='Sig. better (CI > 0)'),
+        plt.Line2D([0], [0], marker='s', color='w', markerfacecolor='#c53030', markersize=8, label='Sig. worse (CI < 0)'),
+        plt.Line2D([0], [0], marker='o', color='w', markerfacecolor='#4a5568', markersize=8, label='Not significant (includes 0)'),
+        plt.Line2D([0], [0], color='black', linestyle='--', lw=1.6, label='Baseline (ΔAUC = 0)'),
+    ]
+    ax.legend(handles=handles, loc='lower right', frameon=True, facecolor='white', framealpha=0.92, fontsize=8.5)
 
     plt.tight_layout()
     _save_or_show(fig, output_path)
 
 
-# ---------------------------------------------------------------------------
-# 4. Random Forest Feature Importance
-# ---------------------------------------------------------------------------
-
 def plot_feature_importance(
     importances: np.ndarray,
     feature_names: List[str],
     top_n: int = 20,
-    output_path: Optional[Path] = None
-):
-    """
-    Horizontal bar chart of top-N Random Forest feature importances (MDI).
-
-    Args:
-        importances: Array of feature importance scores (n_features,).
-        feature_names: List of feature names matching importances.
-        top_n: Number of top features to display.
-        output_path: Save path; shown interactively if None.
-    """
+    title_suffix: str = "",
+    output_path: Optional[Path] = None,
+) -> None:
+    """Horizontal bar chart of top-N Random Forest MDI importances."""
+    top_n = min(top_n, len(importances))
     sorted_idx = np.argsort(importances)[::-1][:top_n]
     top_names = [feature_names[i] for i in sorted_idx]
-    top_vals  = importances[sorted_idx]
+    top_vals = importances[sorted_idx]
 
-    fig, ax = plt.subplots(figsize=(10, max(5, top_n * 0.4)))
+    fig, ax = plt.subplots(figsize=(9.5, max(5, top_n * 0.36)))
     y_pos = np.arange(top_n)[::-1]
-
-    bars = ax.barh(y_pos, top_vals, color='#2ca02c', alpha=0.85, edgecolor='white')
+    ax.barh(y_pos, top_vals, color='#2f855a', alpha=0.88, edgecolor='white')
     ax.set_yticks(y_pos)
     ax.set_yticklabels(top_names, fontsize=9)
     ax.set_xlabel("Mean Decrease in Impurity (MDI)")
     ax.set_title(
-        f"Random Forest Feature Importances — Top {top_n} Biomarkers\n"
-        "(Checkpoint 2, Representation 1: Band Power + Hjorth + Entropy)",
-        fontweight='bold'
+        f"Random Forest Feature Importances — Top {top_n} Biomarkers{title_suffix}",
+        fontweight='bold',
     )
     ax.grid(True, linestyle='--', alpha=0.4, axis='x')
 
@@ -274,190 +268,141 @@ def plot_feature_importance(
     _save_or_show(fig, output_path)
 
 
-# ---------------------------------------------------------------------------
-# 5. Confusion Matrices
-# ---------------------------------------------------------------------------
-
 def plot_confusion_matrices(
     model_preds: Dict[str, Dict[str, np.ndarray]],
-    output_path: Optional[Path] = None
-):
+    title_suffix: str = "",
+    output_path: Optional[Path] = None,
+) -> None:
     """
-    Normalised confusion matrices for all models side-by-side.
-
-    Args:
-        model_preds: Dict mapping model_name -> {'y_true': ..., 'y_pred': ...}.
-        output_path: Save path; shown interactively if None.
+    Side-by-side confusion matrices displaying BOTH raw window counts AND row-normalized recall/specificity
+    (per ASC1_CNN_CIFAR10_Guide.pdf p. 14).
     """
     from sklearn.metrics import confusion_matrix
 
-    n_models = len(model_preds)
-    fig, axes = plt.subplots(1, n_models, figsize=(4 * n_models, 4))
-    if n_models == 1:
-        axes = [axes]
+    n = len(model_preds)
+    cols = min(4, n)
+    rows = int(np.ceil(n / cols))
+    fig, axes = plt.subplots(rows, cols, figsize=(3.65 * cols, 3.35 * rows))
+    axes_flat = np.atleast_1d(axes).flatten()
 
-    fig.suptitle("Normalised Confusion Matrices — LOSO Aggregated", fontweight='bold')
+    fig.suptitle(f"Confusion Matrices (Raw Counts & Row-Normalized %){title_suffix}", fontweight='bold', y=1.01)
 
-    for ax, (name, data) in zip(axes, model_preds.items()):
-        y_true, y_pred = data['y_true'], data['y_pred']
-        cm = confusion_matrix(y_true, y_pred, labels=[0, 1], normalize='true')
+    for ax, (name, d) in zip(axes_flat, model_preds.items()):
+        cm_raw = confusion_matrix(d['y_true'], d['y_pred'], labels=[0, 1])
+        cm_norm = cm_raw.astype(float) / np.maximum(cm_raw.sum(axis=1, keepdims=True), 1)
+        annot = np.empty_like(cm_raw, dtype=object)
+        for r in range(2):
+            for c in range(2):
+                annot[r, c] = f"{cm_raw[r, c]}\n({cm_norm[r, c]*100:.1f}%)"
+
         sns.heatmap(
-            cm, annot=True, fmt='.2f', ax=ax,
+            cm_norm, annot=annot, fmt='', ax=ax,
             cmap='Blues', vmin=0, vmax=1,
             xticklabels=['Interictal', 'Preictal'],
             yticklabels=['Interictal', 'Preictal'],
-            linewidths=0.5, cbar=False
+            linewidths=0.6, cbar=False, annot_kws={'fontsize': 9.5, 'fontweight': 'bold'},
         )
-        ax.set_title(name, fontsize=10, fontweight='bold')
+        ax.set_title(name, fontsize=9.5, fontweight='bold')
         ax.set_xlabel("Predicted")
         ax.set_ylabel("True")
+
+    for ax in axes_flat[n:]:
+        ax.axis('off')
 
     plt.tight_layout()
     _save_or_show(fig, output_path)
 
 
-# ---------------------------------------------------------------------------
-# 6. Alarm Timeline (Alarms + Seizures on continuous recording)
-# ---------------------------------------------------------------------------
-
 def plot_alarm_timeline(
-    time_hours: np.ndarray,
+    y_true: np.ndarray,
     alarm_probs: np.ndarray,
-    seizure_onsets_hours: List[float],
-    threshold: float = 0.5,
-    sop_hours: float = 0.5,
-    sph_hours: float = 1 / 12,
+    seizure_ids: List[str],
+    thresholds: np.ndarray,
+    sop_min: float = 30.0,
+    sph_min: float = 5.0,
     model_name: str = "Model",
+    patient_id: str = "",
     output_path: Optional[Path] = None,
-    y_true: Optional[np.ndarray] = None
-):
+) -> None:
     """
-    Continuous alarm probability trace with seizure onset markers across LOSO folds.
-
-    Shows:
-      - Alarm probability curve over time (hours).
-      - Decision threshold horizontal line.
-      - Preictal SOP windows (shaded strictly over true preictal windows).
-      - SPH exclusion zone (5-min intervention horizon immediately preceding onset).
-      - Seizure onset markers (vertical dashed lines for all evaluated seizures).
+    Real fold-aligned alarm timeline built directly from OOF seizure_ids & per-fold validation thresholds.
+    Zero hardcoded sample counts.
     """
+    y_true = np.asarray(y_true, dtype=int)
     alarm_probs = np.asarray(alarm_probs, dtype=float)
-    n_win = len(alarm_probs)
+    thresholds = np.asarray(thresholds, dtype=float)
+    sids_arr = np.asarray(seizure_ids)
 
-    # If y_true is not explicitly passed, reconstruct from chb01 LOSO fold structure if matching
-    if y_true is None and n_win == 1236:
-        y_true = np.zeros(n_win, dtype=int)
-        y_true[120:479] = 1
-        y_true[599:831] = 1
-        y_true[951:1236] = 1
+    n_win = len(y_true)
+    t_cursor = 0.0
+    t_plot: List[float] = []
+    p_plot: List[float] = []
+    thr_plot: List[float] = []
+    sop_spans, sph_spans, onset_times = [], [], []
+    sz_labels = []
 
-    fig, ax = plt.subplots(figsize=(14, 5.2))
+    idx = 0
+    while idx < n_win:
+        sid = sids_arr[idx]
+        j = idx
+        while j < n_win and sids_arr[j] == sid:
+            j += 1
+        block_len = j - idx
+        step_h = (5.0 / 3600.0) if sid != "interictal" else (10.0 / 3600.0)
+        block_t = t_cursor + np.arange(block_len) * step_h
+        t_plot.extend(block_t.tolist())
+        p_plot.extend(alarm_probs[idx:j].tolist())
+        thr_plot.extend(thresholds[idx:j].tolist())
 
-    if y_true is not None and len(y_true) == n_win:
-        y_true = np.asarray(y_true, dtype=int)
-        # Build physical timeline with SPH intervention gaps after each preictal block
-        t_cursor = 0.0
-        t_plot = []
-        p_plot = []
-        sop_spans = []
-        sph_spans = []
-        onset_times = []
+        block_end = float(block_t[-1] + step_h)
+        if sid != "interictal":
+            sop_spans.append((t_cursor, block_end))
+            sph_s = block_end
+            sph_e = sph_s + sph_min / 60.0
+            sph_spans.append((sph_s, sph_e))
+            onset_times.append(sph_e)
+            sz_labels.append(sid.replace("_s0", ""))
+            t_plot.append(np.nan)
+            p_plot.append(np.nan)
+            thr_plot.append(np.nan)
+            t_cursor = sph_e + 0.04
+        else:
+            t_cursor = block_end
+        idx = j
 
-        idx = 0
-        while idx < n_win:
-            label = y_true[idx]
-            j = idx
-            while j < n_win and y_true[j] == label:
-                j += 1
-            block_len = j - idx
-            step_h = (5.0 / 3600.0) if label == 1 else (10.0 / 3600.0)
-            block_t = t_cursor + np.arange(block_len) * step_h
-            t_plot.extend(block_t.tolist())
-            p_plot.extend(alarm_probs[idx:j].tolist())
+    t_arr = np.asarray(t_plot, dtype=float)
+    p_arr = np.asarray(p_plot, dtype=float)
+    thr_arr = np.asarray(thr_plot, dtype=float)
 
-            block_end = float(block_t[-1] + step_h)
-            if label == 1:
-                sop_spans.append((t_cursor, block_end))
-                sph_start = block_end
-                sph_end = sph_start + sph_hours
-                sph_spans.append((sph_start, sph_end))
-                onset_times.append(sph_end)
-                # Insert NaN break across SPH + brief post-ictal fold separator
-                t_plot.append(np.nan)
-                p_plot.append(np.nan)
-                t_cursor = sph_end + (2.0 / 60.0)  # 2-min visual separator between folds
-            else:
-                t_cursor = block_end
-            idx = j
+    fig, ax = plt.subplots(figsize=(14.5, 5.0))
+    ax.plot(t_arr, p_arr, color='#2b6cb0', lw=1.0, alpha=0.88, label='Preictal probability')
+    ax.plot(t_arr, thr_arr, color='black', linestyle='--', lw=1.3, label='Val-tuned threshold')
 
-        t_arr = np.array(t_plot, dtype=float)
-        p_arr = np.array(p_plot, dtype=float)
+    valid = (~np.isnan(p_arr)) & (p_arr >= thr_arr)
+    ax.fill_between(t_arr, p_arr, thr_arr, where=valid, color='#c53030', alpha=0.28, label='Window >= threshold')
 
-        ax.plot(t_arr, p_arr, color='#1f77b4', lw=1.3, label='Preictal Probability', alpha=0.88)
-        ax.axhline(threshold, color='k', linestyle='--', lw=1.5, label=f'Threshold = {threshold}')
-
-        valid_alarm = (~np.isnan(p_arr)) & (p_arr >= threshold)
-        ax.fill_between(
-            t_arr, p_arr, threshold,
-            where=valid_alarm, color='#d62728', alpha=0.32, label='Alarm triggered'
-        )
-
-        for sz_idx, ((s0, s1), (h0, h1), onset) in enumerate(zip(sop_spans, sph_spans, onset_times), start=1):
-            ax.axvspan(s0, s1, color='#d62728', alpha=0.12, label='_nolegend_')
-            ax.axvspan(h0, h1, color='#ff7f0e', alpha=0.28, label='_nolegend_')
-            ax.axvline(onset, color='#d62728', linestyle=':', lw=2.2, label='_nolegend_')
-            ax.text(
-                onset, 1.03, f"Sz {sz_idx}\nOnset",
-                color='#b30000', fontsize=8.5, fontweight='bold',
-                ha='center', va='bottom',
-                bbox=dict(boxstyle='round,pad=0.18', facecolor='white', edgecolor='#d62728', alpha=0.85)
-            )
-        ax.set_xlim(0, max(onset_times) + 0.05)
-    else:
-        ax.plot(time_hours, alarm_probs, color='#1f77b4', lw=1.2, label='Preictal Probability', alpha=0.8)
-        ax.axhline(threshold, color='k', linestyle='--', lw=1.5, label=f'Threshold = {threshold}')
-        for onset in seizure_onsets_hours:
-            ax.axvspan(onset - sop_hours - sph_hours, onset - sph_hours,
-                       color='#d62728', alpha=0.12, label='_nolegend_')
-            ax.axvspan(onset - sph_hours, onset,
-                       color='#ff7f0e', alpha=0.25, label='_nolegend_')
-            ax.axvline(onset, color='#d62728', linestyle=':', lw=2, label='_nolegend_')
-        alarm_mask = alarm_probs >= threshold
-        ax.fill_between(time_hours, alarm_probs, threshold,
-                        where=alarm_mask, color='#d62728', alpha=0.35, label='Alarm triggered')
-
-    # Legend patches
-    sop_patch = mpatches.Patch(color='#d62728', alpha=0.25, label='Preictal SOP window')
-    sph_patch = mpatches.Patch(color='#ff7f0e', alpha=0.40, label='SPH (5 min intervention zone)')
-    onset_line = plt.Line2D([0], [0], color='#d62728', linestyle=':', lw=2.2, label='Seizure onset')
+    for k, ((s0, s1), (h0, h1), onset, slbl) in enumerate(zip(sop_spans, sph_spans, onset_times, sz_labels), start=1):
+        ax.axvspan(s0, s1, color='#c53030', alpha=0.10)
+        ax.axvspan(h0, h1, color='#dd6b20', alpha=0.28)
+        ax.axvline(onset, color='#c53030', linestyle=':', lw=1.8)
+        ax.text(onset, 1.03, f"Sz {k}", color='#9b2c2c', fontsize=8, fontweight='bold', ha='center', va='bottom')
 
     handles, labels = ax.get_legend_handles_labels()
-    ax.legend(handles + [sop_patch, sph_patch, onset_line],
-              labels + ['Preictal SOP window', 'SPH (5 min intervention zone)', 'Seizure onset'],
-              loc='upper left', frameon=True, facecolor='white', framealpha=0.92, fontsize=9)
-
-    ax.set_xlabel("Cumulative Evaluation Timeline Across LOSO Folds (hours)")
+    handles.extend([
+        mpatches.Patch(color='#c53030', alpha=0.18, label=f'Preictal SOP ({sop_min:.0f} min)'),
+        mpatches.Patch(color='#dd6b20', alpha=0.35, label=f'SPH ({sph_min:.0f} min excluded)'),
+        plt.Line2D([0], [0], color='#c53030', linestyle=':', lw=1.8, label='Seizure onset'),
+    ])
+    ax.legend(handles=handles, loc='lower left', ncol=3, frameon=True, facecolor='white', framealpha=0.92, fontsize=8.5)
+    ax.set_xlabel("Cumulative Out-of-Fold Timeline Across LOSO Folds (hours)")
     ax.set_ylabel("Preictal Probability")
-    ax.set_ylim(0, 1.14)
+    ax.set_ylim(-0.02, 1.13)
+    ax.set_xlim(0, max(t_cursor, 0.5))
     ax.set_title(
-        f"Continuous Alarm Timeline — {model_name} (Checkpoint 2)\n"
-        f"SPH={sph_hours*60:.0f} min | SOP={sop_hours*60:.0f} min | 3/3 Held-Out Seizures Anticipated",
-        fontweight='bold'
+        f"Out-of-Fold Alarm Probability Timeline — {model_name} ({patient_id}, {len(onset_times)} seizures)",
+        fontweight='bold',
     )
     ax.grid(True, linestyle='--', alpha=0.4)
 
     plt.tight_layout()
     _save_or_show(fig, output_path)
-
-
-# ---------------------------------------------------------------------------
-# Helper
-# ---------------------------------------------------------------------------
-
-def _save_or_show(fig: plt.Figure, output_path: Optional[Path]):
-    if output_path:
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(output_path, bbox_inches='tight', dpi=300)
-        plt.close(fig)
-    else:
-        plt.show()
