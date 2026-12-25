@@ -1,368 +1,320 @@
 """
-Checkpoint 3: In-Depth Error Analysis for EEG Seizure Prediction.
+Checkpoint 3: In-Depth Clinical Error Analysis for EEG Seizure Prediction.
 Applications of Soft Computing (ASC).
 
-Implements the following analyses required by Week 5 milestone:
-
-1. Per-Seizure False Alarm Breakdown
-   - Which seizures are missed, which are correctly predicted?
-   - What is the lead time (time from first alarm to seizure onset)?
-   - Are false alarms clustered in specific recording segments?
-
-2. Lead-Time Distribution Analysis
-   - Distribution of alarm lead times across seizures and folds.
-   - Clinically meaningful if lead time > SPH (5 min).
-
-3. False Alarm Temporal Clustering
-   - Are false positives uniformly distributed (Poisson) or clustered?
-   - Inter-alarm interval analysis.
-
-4. Biomarker Ablation Study
-   - Which biomarker subsets drive performance?
-   - Systematically remove one feature group at a time (delta/theta/alpha/etc).
-
-5. Spatial Scalp Analysis
-   - Which channels contribute most to discrimination?
-   - Heatmap of per-channel importance across the 18 bipolar channels.
-
-References:
-    Kuhlmann et al. (2018), Nat Rev Neurol (DOI: 10.1038/s41582-018-0055-2)
-    Ren et al. (2022), Front Neurol (DOI: 10.3389/fneur.2022.1016224)
-    Ibrahim et al. (2023), Front Signal Process (DOI: 10.3389/frsip.2023.1175305)
-    Jiang et al. (2023), Front Neurosci (DOI: 10.3389/fnins.2023.1191683)
+Implements:
+1. Per-seizure HIT/MISS breakdown using REAL `time_to_onset_sec` and symmetric k-consecutive rule.
+2. Lead-time distribution relative to SPH (5 min) and SOP+SPH (35 min).
+3. Honest false-alarm temporal clustering on REAL `timeline_sec` (only infers CV/Fano when n >= 5).
+4. Biomarker group comparison & ablation study (all vs band-power-only vs complexity-only vs leave-group-out).
+5. Spatial single-channel importance using EXACT retained 18 bipolar channel names.
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
-from sklearn.metrics import roc_auc_score
 
-from src.config import default_config, EEGConfig, FIGURES_DIR, TABLES_DIR
-from src.evaluation.metrics import compute_standard_metrics, compute_seizure_level_metrics
+from src.config import EEGConfig, default_config
+from src.evaluation.loso import run_loso_cv
+from src.evaluation.metrics import _find_consecutive_trigger, compute_seizure_level_metrics
 from src.features.biomarkers import BiomarkerExtractor
 
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# 1. Per-Seizure Breakdown
-# ---------------------------------------------------------------------------
-
 def per_seizure_breakdown(
     y_true: np.ndarray,
     y_prob: np.ndarray,
     seizure_ids: List[str],
-    window_start_times: np.ndarray,   # seconds from start of recording per window
+    time_to_onset_sec: np.ndarray,
     config: Optional[EEGConfig] = None,
-    threshold: float = 0.5
+    y_pred: Optional[np.ndarray] = None,
+    threshold: float = 0.5,
+    patient_id: str = "",
 ) -> List[Dict[str, Any]]:
     """
-    For each seizure, compute:
-      - Predicted (True/False)?
-      - Lead time to seizure onset (seconds from first alarm in preictal period).
-      - Number of alarms in preictal period.
-      - Peak preictal probability.
-
-    Args:
-        y_true: Binary labels per window.
-        y_prob: Predicted probability per window.
-        seizure_ids: Per-window seizure identifier.
-        window_start_times: Start time (seconds) of each window in recording.
-        config: EEGConfig (uses defaults if None).
-        threshold: Decision threshold for alarm.
-
-    Returns:
-        List of per-seizure result dicts.
+    Compute per-seizure prediction outcome using REAL time-to-onset timestamps
+    and the exact symmetric k-consecutive alarm rule.
     """
     cfg = config or default_config
-    y_pred = (y_prob >= threshold).astype(int)
-    unique_seizures = sorted([s for s in set(seizure_ids) if s != 'interictal'])
-    sop_sec = cfg.sop_min * 60.0
+    y_prob = np.asarray(y_prob, dtype=float)
+    y_pred_arr = (
+        np.asarray(y_pred, dtype=int)
+        if y_pred is not None
+        else (y_prob >= threshold).astype(int)
+    )
+    tto = np.asarray(time_to_onset_sec, dtype=float)
+    sids_arr = np.asarray(seizure_ids)
 
-    results = []
+    unique_seizures = sorted(set(s for s in seizure_ids if s != "interictal"))
+    results: List[Dict[str, Any]] = []
+
     for s_id in unique_seizures:
-        mask = np.array([s == s_id for s in seizure_ids])
-        preds_in_preictal = y_pred[mask]
-        probs_in_preictal = y_prob[mask]
-        times_in_preictal = window_start_times[mask]
+        mask = sids_arr == s_id
+        preds_sz = y_pred_arr[mask]
+        probs_sz = y_prob[mask]
+        tto_sz = tto[mask]
 
-        # Check if alarm was triggered
-        alarm_indices = np.where(preds_in_preictal == 1)[0]
-        alarm_triggered = len(alarm_indices) > 0
+        # Sort chronologically (most negative time_to_onset first)
+        order = np.argsort(tto_sz)
+        preds_sz = preds_sz[order]
+        probs_sz = probs_sz[order]
+        tto_sz = tto_sz[order]
 
-        # Lead time: time from first alarm to end of preictal window
-        # The preictal window ends at t_onset - SPH, so lead time relative
-        # to alarm = sop_sec - time_within_preictal_window
+        trigger_idx = _find_consecutive_trigger(preds_sz, cfg.alarm_k_consecutive)
+        alarm_triggered = trigger_idx is not None
+
         if alarm_triggered:
-            first_alarm_idx = alarm_indices[0]
-            time_within_preictal = times_in_preictal[first_alarm_idx] - times_in_preictal[0]
-            lead_time_sec = max(0.0, sop_sec - time_within_preictal)
+            # tto_sz is negative seconds before seizure onset (window END to onset)
+            lead_time_sec = max(0.0, float(-tto_sz[trigger_idx]))
         else:
             lead_time_sec = 0.0
 
         results.append({
-            'seizure_id': s_id,
-            'n_preictal_windows': int(mask.sum()),
-            'predicted': bool(alarm_triggered),
-            'lead_time_sec': float(lead_time_sec),
-            'lead_time_min': float(lead_time_sec / 60.0),
-            'n_alarms_in_preictal': int(len(alarm_indices)) if alarm_triggered else 0,
-            'peak_preictal_prob': float(probs_in_preictal.max()),
-            'mean_preictal_prob': float(probs_in_preictal.mean()),
+            "patient_id": patient_id,
+            "seizure_id": s_id,
+            "n_preictal_windows": int(mask.sum()),
+            "predicted": bool(alarm_triggered),
+            "lead_time_sec": float(lead_time_sec),
+            "lead_time_min": float(lead_time_sec / 60.0),
+            "n_positive_windows": int(np.sum(preds_sz == 1)),
+            "frac_positive_windows": float(np.mean(preds_sz == 1)),
+            "peak_preictal_prob": float(probs_sz.max()),
+            "mean_preictal_prob": float(probs_sz.mean()),
+            "min_window_tto_min": float(-tto_sz.min() / 60.0),
+            "max_window_tto_min": float(-tto_sz.max() / 60.0),
         })
 
     return results
 
 
-# ---------------------------------------------------------------------------
-# 2. Lead-Time Distribution
-# ---------------------------------------------------------------------------
-
 def compute_lead_time_distribution(
-    per_seizure_results: List[Dict[str, Any]]
+    per_seizure_results: List[Dict[str, Any]],
+    sph_min: float = 5.0,
 ) -> Dict[str, Any]:
-    """
-    Compute statistics of alarm lead times across correctly predicted seizures.
-
-    Args:
-        per_seizure_results: Output of per_seizure_breakdown().
-
-    Returns:
-        Dict with lead time statistics (mean, median, std, min, max in minutes).
-    """
-    predicted = [r for r in per_seizure_results if r['predicted']]
+    """Summarize real alarm lead-time distribution across predicted seizures."""
+    predicted = [r for r in per_seizure_results if r["predicted"]]
+    n_total = len(per_seizure_results)
     if not predicted:
-        return {'n_predicted': 0, 'lead_times_min': []}
+        return {
+            "n_predicted": 0,
+            "n_total": n_total,
+            "sensitivity": 0.0,
+            "lead_times_min": [],
+            "mean_lead_time_min": 0.0,
+            "median_lead_time_min": 0.0,
+            "std_lead_time_min": 0.0,
+            "min_lead_time_min": 0.0,
+            "max_lead_time_min": 0.0,
+            "frac_above_sph": 0.0,
+        }
 
-    lead_times = np.array([r['lead_time_min'] for r in predicted])
-
+    lead_times = np.array([r["lead_time_min"] for r in predicted], dtype=float)
     return {
-        'n_predicted': len(predicted),
-        'n_total': len(per_seizure_results),
-        'lead_times_min': lead_times.tolist(),
-        'mean_lead_time_min': float(lead_times.mean()),
-        'median_lead_time_min': float(np.median(lead_times)),
-        'std_lead_time_min': float(lead_times.std()),
-        'min_lead_time_min': float(lead_times.min()),
-        'max_lead_time_min': float(lead_times.max()),
-        'frac_above_sph': float(np.mean(lead_times > 5.0))   # clinically meaningful if > 5 min (SPH)
+        "n_predicted": len(predicted),
+        "n_total": n_total,
+        "sensitivity": float(len(predicted) / max(n_total, 1)),
+        "lead_times_min": lead_times.tolist(),
+        "mean_lead_time_min": float(lead_times.mean()),
+        "median_lead_time_min": float(np.median(lead_times)),
+        "std_lead_time_min": float(lead_times.std()),
+        "min_lead_time_min": float(lead_times.min()),
+        "max_lead_time_min": float(lead_times.max()),
+        "frac_above_sph": float(np.mean(lead_times >= sph_min)),
     }
 
-
-# ---------------------------------------------------------------------------
-# 3. False Alarm Temporal Clustering
-# ---------------------------------------------------------------------------
 
 def analyze_false_alarm_clustering(
     y_true: np.ndarray,
-    y_pred: np.ndarray,
-    window_start_times: np.ndarray
+    y_prob: np.ndarray,
+    seizure_ids: List[str],
+    timeline_sec: np.ndarray,
+    config: Optional[EEGConfig] = None,
+    y_pred: Optional[np.ndarray] = None,
+    threshold: float = 0.5,
 ) -> Dict[str, Any]:
     """
-    Analyse whether false alarms (FPs on interictal) are uniformly distributed
-    (consistent with a Poisson process) or clustered.
-
-    Computes:
-      - Inter-alarm intervals (IAI) histogram
-      - Coefficient of variation of IAI (CV = std/mean; CV ≈ 1 for Poisson, >1 for clustered)
-      - Fano factor (variance / mean of alarm counts per hour; 1 = Poisson)
-
-    Args:
-        y_true: Binary labels.
-        y_pred: Binary predictions.
-        window_start_times: Start times of windows (seconds).
-
-    Returns:
-        Dict with clustering statistics.
+    Analyze inter-alarm intervals (IAI) of FALSE ALARM EVENTS (after symmetric
+    k-consecutive + 30-min refractory rule) using REAL interictal timeline timestamps.
+    Only interprets CV and Fano factor when n_false_alarms >= 5.
     """
-    interictal_mask = (y_true == 0)
-    fp_mask = interictal_mask & (y_pred == 1)
+    cfg = config or default_config
+    y_pred_arr = (
+        np.asarray(y_pred, dtype=int)
+        if y_pred is not None
+        else (np.asarray(y_prob, dtype=float) >= threshold).astype(int)
+    )
+    sids_arr = np.asarray(seizure_ids)
+    ii_mask = sids_arr == "interictal"
+    ii_times = np.asarray(timeline_sec, dtype=float)[ii_mask]
+    ii_order = np.argsort(ii_times)
+    ii_times = ii_times[ii_order]
+    ii_preds = y_pred_arr[ii_mask][ii_order]
+    ii_probs = np.asarray(y_prob, dtype=float)[ii_mask][ii_order]
+    ii_sids = ["interictal"] * len(ii_preds)
 
-    fp_times = window_start_times[fp_mask]
+    sz_m = compute_seizure_level_metrics(
+        y_true=np.zeros(len(ii_preds), dtype=int),
+        y_prob=ii_probs,
+        seizure_ids=ii_sids,
+        window_length_sec=cfg.window_length_sec,
+        min_consecutive_alarms=cfg.alarm_k_consecutive,
+        refractory_min=cfg.refractory_min,
+        y_pred_override=ii_preds,
+    )
+    n_fa = sz_m["false_alarms"]
+    fa_idx = sz_m["false_alarm_local_indices"]
+    fa_times = ii_times[fa_idx] if fa_idx else np.array([], dtype=float)
+    total_hours = sz_m["total_interictal_hours"]
+    n_fp_windows = int(np.sum(ii_preds == 1))
 
-    if len(fp_times) < 2:
+    if n_fa < 5:
         return {
-            'n_false_alarms': int(fp_mask.sum()),
-            'iai_cv': None,
-            'fano_factor': None,
-            'interpretation': 'Insufficient false alarms for clustering analysis'
+            "n_false_alarm_events": int(n_fa),
+            "n_false_positive_windows": n_fp_windows,
+            "total_interictal_hours": float(total_hours),
+            "fpr_per_hour": float(sz_m["fpr_per_hour"]),
+            "iai_mean_sec": None,
+            "iai_std_sec": None,
+            "iai_cv": None,
+            "fano_factor": None,
+            "iai_values_sec": np.diff(np.sort(fa_times)).tolist() if len(fa_times) >= 2 else [],
+            "interpretation": f"Insufficient false alarm events (n={n_fa} < 5) for statistical clustering inference",
         }
 
-    fp_times_sorted = np.sort(fp_times)
-    iai = np.diff(fp_times_sorted)
-
+    fa_times_sorted = np.sort(fa_times)
+    iai = np.diff(fa_times_sorted)
     iai_mean = float(iai.mean())
-    iai_std  = float(iai.std())
+    iai_std = float(iai.std())
     cv = float(iai_std / iai_mean) if iai_mean > 0 else 0.0
 
-    # Fano factor: count FAs per 1-hour bin
-    total_duration_h = (window_start_times.max() - window_start_times.min()) / 3600.0
-    n_bins = max(1, int(total_duration_h))
-    counts, _ = np.histogram(fp_times / 3600.0, bins=n_bins)
+    # Fano factor across 1-hour bins spanning the observed interictal timeline
+    t_span_h = max(1.0, (ii_times.max() - ii_times.min()) / 3600.0)
+    n_bins = max(2, int(round(t_span_h)))
+    counts, _ = np.histogram(fa_times_sorted, bins=n_bins, range=(ii_times.min(), ii_times.max()))
     fano = float(counts.var() / counts.mean()) if counts.mean() > 0 else 0.0
 
-    interpretation = (
-        "Clustered (Fano > 1, CV > 1 — bursts of false alarms)" if (fano > 1.2 and cv > 1.2)
-        else "Poisson-like (uniformly distributed false alarms)" if (0.7 < fano < 1.3)
-        else "Underdispersed (regular false alarms — unlikely in EEG)"
-    )
+    if fano > 1.3 and cv > 1.2:
+        interp = "Clustered (Fano > 1.3, CV > 1.2 — bursty false alarms)"
+    elif 0.7 <= fano <= 1.3:
+        interp = "Consistent with Poisson-like rate (0.7 <= Fano <= 1.3)"
+    else:
+        interp = "Underdispersed (Fano < 0.7 — sparse/regular false alarms)"
 
     return {
-        'n_false_alarms': int(fp_mask.sum()),
-        'iai_mean_sec': iai_mean,
-        'iai_std_sec': iai_std,
-        'iai_cv': cv,
-        'fano_factor': fano,
-        'iai_values_sec': iai.tolist(),
-        'interpretation': interpretation
+        "n_false_alarm_events": int(n_fa),
+        "n_false_positive_windows": n_fp_windows,
+        "total_interictal_hours": float(total_hours),
+        "fpr_per_hour": float(sz_m["fpr_per_hour"]),
+        "iai_mean_sec": iai_mean,
+        "iai_std_sec": iai_std,
+        "iai_cv": cv,
+        "fano_factor": fano,
+        "iai_values_sec": iai.tolist(),
+        "interpretation": interp,
     }
 
-
-# ---------------------------------------------------------------------------
-# 4. Biomarker Ablation Study
-# ---------------------------------------------------------------------------
 
 def biomarker_ablation_study(
     X: np.ndarray,
     y: np.ndarray,
     seizure_ids: List[str],
-    model_class,
-    model_kwargs: dict,
-    config: Optional[EEGConfig] = None
+    model_factory_fn: Callable[[], Any],
+    timeline_sec: Optional[np.ndarray] = None,
+    config: Optional[EEGConfig] = None,
 ) -> Dict[str, Dict[str, float]]:
     """
-    Systematically removes one biomarker group at a time and measures ΔAUC
-    to identify which features are most informative for seizure prediction.
-
-    Feature groups (indices into the 180-feature vector per 18 channels × 10 features):
-      - Relative band power (δ, θ, α, β, γ): features 0-4 per channel
-      - Slow/fast ratio: feature 5 per channel
-      - Spectral entropy: feature 6 per channel
-      - Hjorth (Activity, Mobility, Complexity): features 7-9 per channel
-
-    Args:
-        X: Feature matrix (N, 180).
-        y: Labels (N,).
-        seizure_ids: Per-window seizure IDs.
-        model_class: Model class (e.g., RandomForestSeizurePredictor).
-        model_kwargs: Keyword arguments for model constructor.
-        config: EEGConfig.
-
-    Returns:
-        Dict mapping ablation_name -> {'auc_mean', 'auc_std', 'delta_auc'}.
+    True feature-drop ablation (drops columns instead of zeroing) comparing
+    the full 180d feature vector against subsets and leave-one-group-out variants.
     """
-    from src.evaluation.loso import run_loso_cv
-
     cfg = config or default_config
-    n_features_per_channel = 10  # 5 rel_power + 1 slow_fast + 1 entropy + 3 hjorth
-    n_channels = X.shape[1] // n_features_per_channel
+    n_fpc = BiomarkerExtractor.FEATURES_PER_CHANNEL
+    n_channels = X.shape[1] // n_fpc
 
-    # Feature group slice indices within each channel block
-    feature_groups = {
-        'all_features': None,           # Baseline: use all features
-        'ablate_delta': [0],            # Remove relative delta power
-        'ablate_theta': [1],            # Remove relative theta power
-        'ablate_alpha': [2],            # Remove relative alpha power
-        'ablate_beta':  [3],            # Remove relative beta power
-        'ablate_gamma': [4],            # Remove relative gamma power
-        'ablate_band_power': [0,1,2,3,4], # Remove ALL band powers
-        'ablate_slow_fast': [5],        # Remove slow-to-fast ratio
-        'ablate_entropy': [6],          # Remove spectral entropy
-        'ablate_hjorth': [7, 8, 9],     # Remove all Hjorth parameters
+    feature_subsets: Dict[str, List[int]] = {
+        "all_features": list(range(10)),
+        "band_power_only": [0, 1, 2, 3, 4],
+        "complexity_only": [5, 6, 7, 8, 9],
+        "ablate_delta": [i for i in range(10) if i != 0],
+        "ablate_theta": [i for i in range(10) if i != 1],
+        "ablate_alpha": [i for i in range(10) if i != 2],
+        "ablate_beta": [i for i in range(10) if i != 3],
+        "ablate_gamma": [i for i in range(10) if i != 4],
+        "ablate_band_power": [5, 6, 7, 8, 9],
+        "ablate_slow_fast": [i for i in range(10) if i != 5],
+        "ablate_entropy": [i for i in range(10) if i != 6],
+        "ablate_hjorth": [i for i in range(10) if i not in (7, 8, 9)],
     }
 
-    results = {}
-
-    # Baseline AUC (all features)
-    baseline_model = model_class(**model_kwargs)
-    baseline_res = run_loso_cv(X, y, seizure_ids, baseline_model, cfg)
-    baseline_auc = baseline_res['aggregated'].get('roc_auc_mean', 0.0)
-
-    logger.info(f"Ablation study — baseline AUC (all features): {baseline_auc:.4f}")
-
-    results['all_features'] = {
-        'auc_mean': baseline_auc,
-        'auc_std': baseline_res['aggregated'].get('roc_auc_std', 0.0),
-        'delta_auc': 0.0
+    results: Dict[str, Dict[str, float]] = {}
+    base_res = run_loso_cv(
+        X, y, seizure_ids, model_factory_fn, cfg,
+        timeline_sec=timeline_sec, verbose=False
+    )
+    base_auc = base_res["aggregated"]["pooled_roc_auc"]
+    results["all_features"] = {
+        "pooled_auc": float(base_auc),
+        "fold_auc_mean": float(base_res["aggregated"]["roc_auc_mean"]),
+        "fold_auc_std": float(base_res["aggregated"]["roc_auc_std"]),
+        "delta_auc": 0.0,
     }
+    logger.info(f"  Ablation baseline (all 180d): pooled AUC={base_auc:.4f}")
 
-    for group_name, feature_indices in feature_groups.items():
-        if feature_indices is None:
+    for name, local_idx in feature_subsets.items():
+        if name == "all_features":
             continue
-
-        # Build ablated feature matrix: zero out the target features for all channels
-        X_ablated = X.copy()
-        for ch_idx in range(n_channels):
-            block_start = ch_idx * n_features_per_channel
-            for fi in feature_indices:
-                X_ablated[:, block_start + fi] = 0.0
-
-        ablation_model = model_class(**model_kwargs)
-        ablation_res = run_loso_cv(X_ablated, y, seizure_ids, ablation_model, cfg)
-        abl_auc = ablation_res['aggregated'].get('roc_auc_mean', 0.0)
-
-        delta = abl_auc - baseline_auc   # negative = ablated features were helpful
-        results[group_name] = {
-            'auc_mean': abl_auc,
-            'auc_std': ablation_res['aggregated'].get('roc_auc_std', 0.0),
-            'delta_auc': float(delta)
-        }
-        logger.info(
-            f"  [{group_name}] AUC={abl_auc:.4f} | ΔAUC={delta:+.4f}"
+        X_sub = BiomarkerExtractor.select_feature_subset(X, local_idx, n_channels=n_channels)
+        res = run_loso_cv(
+            X_sub, y, seizure_ids, model_factory_fn, cfg,
+            timeline_sec=timeline_sec, verbose=False
         )
+        p_auc = res["aggregated"]["pooled_roc_auc"]
+        delta = float(p_auc - base_auc)
+        results[name] = {
+            "pooled_auc": float(p_auc),
+            "fold_auc_mean": float(res["aggregated"]["roc_auc_mean"]),
+            "fold_auc_std": float(res["aggregated"]["roc_auc_std"]),
+            "delta_auc": delta,
+        }
+        logger.info(f"    [{name:<20}] pooled AUC={p_auc:.4f} (dAUC={delta:+.4f})")
 
     return results
 
-
-# ---------------------------------------------------------------------------
-# 5. Spatial Channel Importance (per-channel AUC)
-# ---------------------------------------------------------------------------
 
 def channel_importance_analysis(
     X: np.ndarray,
     y: np.ndarray,
     seizure_ids: List[str],
-    model_class,
-    model_kwargs: dict,
-    config: Optional[EEGConfig] = None
+    channel_names: List[str],
+    model_factory_fn: Callable[[], Any],
+    timeline_sec: Optional[np.ndarray] = None,
+    config: Optional[EEGConfig] = None,
 ) -> Dict[str, Dict[str, float]]:
     """
-    Compute the contribution of each EEG channel by training a model
-    on features from that channel alone and measuring LOSO AUC.
-
-    Args:
-        X: Full feature matrix (N, n_channels * n_features_per_channel).
-        y: Labels (N,).
-        seizure_ids: Per-window seizure IDs.
-        model_class: Model class.
-        model_kwargs: Model constructor arguments.
-        config: EEGConfig.
-
-    Returns:
-        Dict mapping channel_name -> {'auc_mean', 'auc_std'}.
+    Train single-channel models under strict LOSO CV using EXACT retained channel names.
     """
-    from src.evaluation.loso import run_loso_cv
-
     cfg = config or default_config
-    n_features_per_channel = 10
-    n_channels = X.shape[1] // n_features_per_channel
-    channels = cfg.channels[:n_channels]
+    n_fpc = BiomarkerExtractor.FEATURES_PER_CHANNEL
+    n_channels = X.shape[1] // n_fpc
+    assert len(channel_names) == n_channels, (
+        f"channel_names length ({len(channel_names)}) != feature channels ({n_channels})"
+    )
 
-    results = {}
-    for ch_idx, ch_name in enumerate(channels):
-        block_start = ch_idx * n_features_per_channel
-        block_end   = block_start + n_features_per_channel
-        X_ch = X[:, block_start:block_end]
-
-        model = model_class(**model_kwargs)
-        loso_res = run_loso_cv(X_ch, y, seizure_ids, model, cfg, verbose=False)
-        agg = loso_res['aggregated']
-
+    results: Dict[str, Dict[str, float]] = {}
+    for ch_idx, ch_name in enumerate(channel_names):
+        start = ch_idx * n_fpc
+        X_ch = X[:, start:start + n_fpc]
+        res = run_loso_cv(
+            X_ch, y, seizure_ids, model_factory_fn, cfg,
+            timeline_sec=timeline_sec, verbose=False
+        )
+        agg = res["aggregated"]
         results[ch_name] = {
-            'auc_mean': agg.get('roc_auc_mean', 0.5),
-            'auc_std': agg.get('roc_auc_std', 0.0)
+            "pooled_auc": float(agg["pooled_roc_auc"]),
+            "auc_mean": float(agg["roc_auc_mean"]),
+            "auc_std": float(agg["roc_auc_std"]),
         }
-        logger.info(f"  [{ch_name}] AUC={results[ch_name]['auc_mean']:.4f}")
+        logger.info(f"    [{ch_name:<7}] pooled AUC={agg['pooled_roc_auc']:.4f} (fold mean={agg['roc_auc_mean']:.4f})")
 
     return results
