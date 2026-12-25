@@ -1,39 +1,18 @@
 """
-Checkpoint 3: In-Depth Error Analysis & Lead-Time Analysis.
-Applications of Soft Computing (ASC), Track A — EEG Seizure Prediction.
+Checkpoint 3: In-Depth Clinical Error Analysis (Multi-Patient, Zero-Leakage)
+=============================================================================
+Applications of Soft Computing (ASC) — Track A: EEG Seizure Prediction
 
-This script implements Week 5 milestone deliverables:
-
-  1. Per-Seizure Breakdown (hit/miss, peak probability, lead time)
-  2. Lead-Time Distribution Analysis
-  3. False Alarm Temporal Clustering (IAI, Fano factor)
-  4. Biomarker Ablation Study (ΔAUC per feature group)
-  5. Spatial Channel Importance Analysis (per-channel AUC)
-
-  Output Figures (results/figures/):
-    - chb01_cp3_per_seizure_breakdown.png
-    - chb01_cp3_lead_time_histogram.png
-    - chb01_cp3_false_alarm_iai.png
-    - chb01_cp3_ablation_study.png
-    - chb01_cp3_channel_heatmap.png
-
-  Output Tables (results/tables/):
-    - chb01_checkpoint3_error_analysis.json
-
-An honest negative result with solid analysis beats a leaky success.
-  — ASC Final Project Specification
-
-References:
-    Kuhlmann et al. (2018), Nat Rev Neurol (DOI: 10.1038/s41582-018-0055-2)
-    Ren et al. (2022), Front Neurol (DOI: 10.3389/fneur.2022.1016224)
-    Ibrahim et al. (2023), Front Signal Process (DOI: 10.3389/frsip.2023.1175305)
-    Jiang et al. (2023), Front Neurosci (DOI: 10.3389/fnins.2023.1191683)
+Selects the top model objectively from Checkpoint 2 results (by cohort pooled AUC),
+runs detailed error analysis across ALL patients using real timestamps, real
+symmetric k=3 / 30-min refractory alarm semantics, real feature-drop ablation,
+and exact 18-channel spatial importance.
 """
 
 import json
 import logging
+import shutil
 import sys
-import time
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -41,202 +20,261 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from src.config import (
-    default_config, RAW_DATA_DIR, FIGURES_DIR, TABLES_DIR
-)
+from src.config import FIGURES_DIR, PROJECT_ROOT, RAW_DATA_DIR, TABLES_DIR, default_config
 from src.data.dataset import SeizurePredictionDataset
-from src.features.biomarkers import BiomarkerExtractor
-from src.models.classical import RandomForestSeizurePredictor
-from src.evaluation.loso import run_loso_cv
 from src.evaluation.error_analysis import (
-    per_seizure_breakdown,
-    compute_lead_time_distribution,
     analyze_false_alarm_clustering,
     biomarker_ablation_study,
-    channel_importance_analysis
+    channel_importance_analysis,
+    compute_lead_time_distribution,
+    per_seizure_breakdown,
 )
+from src.evaluation.loso import run_loso_cv
+from src.features.biomarkers import BiomarkerExtractor
+from src.models.baseline import LogisticRegressionBaseline
+from src.models.classical import RandomForestSeizurePredictor, SVMSeizurePredictor
 from src.visualization.plots_cp3 import (
-    plot_per_seizure_breakdown,
-    plot_lead_time_histogram,
-    plot_false_alarm_iai,
     plot_ablation_study,
-    plot_channel_heatmap
+    plot_channel_heatmap,
+    plot_false_alarm_iai,
+    plot_lead_time_histogram,
+    plot_per_seizure_breakdown,
 )
 
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s [%(levelname)s] %(message)s',
-    datefmt='%H:%M:%S'
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
 )
-logger = logging.getLogger(__name__)
-
-PATIENT_ID = 'chb01'
+logger = logging.getLogger("Checkpoint3")
 
 
-def main():
-    logger.info("=" * 65)
-    logger.info("ASC Final Project — Checkpoint 3: Error Analysis")
-    logger.info(f"Patient: {PATIENT_ID} | Best Model: Random Forest")
-    logger.info("=" * 65)
+def _serialise(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {str(k): _serialise(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_serialise(v) for v in obj]
+    if isinstance(obj, np.integer):
+        return int(obj)
+    if isinstance(obj, np.floating):
+        return float(obj)
+    if isinstance(obj, np.bool_):
+        return bool(obj)
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    return obj
 
+
+def _make_factory(model_name: str, seed: int = 42, for_ablation: bool = False):
+    if "Random Forest" in model_name:
+        n_est = 100 if for_ablation else 300
+        return lambda: RandomForestSeizurePredictor(n_estimators=n_est, min_samples_leaf=2, random_state=seed)
+    if "SVM" in model_name:
+        return lambda: SVMSeizurePredictor(C=1.0, gamma='scale', random_state=seed)
+    return lambda: LogisticRegressionBaseline(C=1.0, random_state=seed)
+
+
+def run_checkpoint3(patients: List[str]) -> Dict[str, Any]:
     default_config.ensure_directories()
 
-    # ── 1. Load Data ──────────────────────────────────────────────────────
-    logger.info("[Step 1/5] Loading data...")
-    dataset = SeizurePredictionDataset(
-        patient_id=PATIENT_ID,
-        raw_dir=RAW_DATA_DIR,
-        config=default_config
-    )
-    patient_data = dataset.build_patient_dataset()
-    X_raw       = patient_data['X']
-    y           = patient_data['y']
-    seizure_ids = patient_data['seizure_ids']
+    # Load CP2 summary to select the top classical/biomarker model objectively
+    cp2_path = TABLES_DIR / "multi_patient_checkpoint2_summary.json"
+    selected_model = "LogReg (Full Biomarkers)"
+    if cp2_path.exists():
+        with open(cp2_path, 'r', encoding='utf-8') as f:
+            cp2 = json.load(f)
+        candidates = {
+            k: v["cohort_pooled_roc_auc"]
+            for k, v in cp2["cohort_summary"].items()
+            if "EEGNet" not in k and "PyTorch MLP" not in k
+        }
+        if candidates:
+            selected_model = max(candidates.items(), key=lambda kv: kv[1])[0]
 
-    # ── 2. Extract Biomarker Features ────────────────────────────────────
-    logger.info("[Step 2/5] Extracting biomarker features...")
-    extractor  = BiomarkerExtractor(config=default_config)
-    X_features = extractor.extract_dataset_features(X_raw)
+    logger.info("=" * 72)
+    logger.info(f"CHECKPOINT 3: MULTI-PATIENT ERROR ANALYSIS | Model: {selected_model}")
+    logger.info(f"Patients: {patients}")
+    logger.info("=" * 72)
 
-    # Build approximate window start times for temporal analysis
-    n_windows = len(y)
-    window_step_sec = default_config.window_length_sec * (1 - default_config.window_overlap)
-    window_start_times = np.arange(n_windows) * window_step_sec
+    extractor = BiomarkerExtractor(default_config)
+    all_sz_breakdown: List[Dict[str, Any]] = []
+    per_patient_audit: Dict[str, Any] = {}
+    ablation_per_patient: Dict[str, Dict[str, Dict[str, float]]] = {}
+    channel_per_patient: Dict[str, Dict[str, Dict[str, float]]] = {}
+    channel_names_ref: List[str] = []
+    full_aucs: List[float] = []
 
-    # ── 3. LOSO Evaluation (Random Forest — best classical model) ─────────
-    logger.info("[Step 3/5] LOSO evaluation with Random Forest...")
-    rf_model   = RandomForestSeizurePredictor(n_estimators=300, random_state=42)
-    rf_loso    = run_loso_cv(X_features, y, seizure_ids, rf_model, config=default_config)
-    y_prob_all = rf_loso['all_y_prob']
-    y_true_all = rf_loso['all_y_true']
-    sids_all   = rf_loso['all_seizure_ids']
+    for pid in patients:
+        logger.info(f"\n--- Auditing Patient {pid} ---")
+        ds = SeizurePredictionDataset(pid, RAW_DATA_DIR, default_config)
+        data = ds.build_patient_dataset()
+        X_full = extractor.extract_dataset_features(data["X"])
+        y = data["y"]
+        sids = data["seizure_ids"]
+        tto = data["time_to_onset_sec"]
+        tl = data["timeline_sec"]
+        ch_names = data["channel_names"]
+        channel_names_ref = ch_names
 
-    # ── 4. Per-Seizure Breakdown ─────────────────────────────────────────
-    logger.info("[Step 4/5] Running error analyses...")
+        # Use matching feature view if Baseline (BandPower) was selected
+        if "BandPower" in selected_model:
+            X_model = BiomarkerExtractor.select_band_power_features(X_full, len(ch_names))
+        elif "Complexity" in selected_model:
+            X_model = BiomarkerExtractor.select_complexity_features(X_full, len(ch_names))
+        else:
+            X_model = X_full
 
-    # 4a. Per-seizure breakdown
-    # Reconstruct window_start_times for the test folds (same ordering as LOSO output)
-    n_test = len(y_true_all)
-    wst_test = np.arange(n_test) * window_step_sec
+        res = run_loso_cv(
+            X=X_model, y=y, seizure_ids=sids,
+            model_or_factory=_make_factory(selected_model, seed=42, for_ablation=False),
+            config=default_config,
+            time_to_onset_sec=tto, timeline_sec=tl,
+            window_start_sec=data["window_start_sec"],
+            file_names=data["file_names"], verbose=False,
+        )
+        full_auc = float(res["aggregated"]["pooled_roc_auc"])
+        full_aucs.append(full_auc)
 
-    seizure_breakdown = per_seizure_breakdown(
-        y_true=y_true_all,
-        y_prob=y_prob_all,
-        seizure_ids=sids_all,
-        window_start_times=wst_test,
-        config=default_config
-    )
+        sz_bk = per_seizure_breakdown(
+            y_true=res["all_y_true"],
+            y_prob=res["all_y_prob"],
+            seizure_ids=res["all_seizure_ids"],
+            time_to_onset_sec=res["all_time_to_onset_sec"],
+            config=default_config,
+            y_pred=res["all_y_pred"],
+            patient_id=pid,
+        )
+        all_sz_breakdown.extend(sz_bk)
 
-    for r in seizure_breakdown:
-        status = "✓ HIT" if r['predicted'] else "✗ MISS"
+        lt_stats = compute_lead_time_distribution(sz_bk, sph_min=default_config.sph_min)
+        fa_clust = analyze_false_alarm_clustering(
+            y_true=res["all_y_true"],
+            y_prob=res["all_y_prob"],
+            seizure_ids=res["all_seizure_ids"],
+            timeline_sec=res["all_timeline_sec"],
+            config=default_config,
+            y_pred=res["all_y_pred"],
+        )
+
         logger.info(
-            f"  {r['seizure_id']}: {status} | "
-            f"Peak prob={r['peak_preictal_prob']:.3f} | "
-            f"Lead={r['lead_time_min']:.1f} min"
+            f"  [{pid}] Full AUC={full_auc:.4f} | Predicted={lt_stats['n_predicted']}/{lt_stats['n_total']} | "
+            f"Mean lead={lt_stats['mean_lead_time_min']:.1f} min | "
+            f"False alarms={fa_clust['n_false_alarm_events']} ({fa_clust['fpr_per_hour']:.3f}/h)"
         )
 
-    # 4b. Lead-time distribution
-    lead_time_stats = compute_lead_time_distribution(seizure_breakdown)
-    logger.info(
-        f"  Lead time: mean={lead_time_stats.get('mean_lead_time_min', 0):.1f} min | "
-        f"≥SPH: {lead_time_stats.get('frac_above_sph', 0)*100:.0f}%"
-    )
+        # True feature-drop ablation on full 180d biomarkers using fast RF or LogReg
+        abl_factory = _make_factory("LogReg (Full Biomarkers)" if "LogReg" in selected_model else "Random Forest",
+                                    seed=42, for_ablation=True)
+        abl_res = biomarker_ablation_study(
+            X=X_full, y=y, seizure_ids=sids,
+            model_factory_fn=abl_factory, timeline_sec=tl, config=default_config,
+        )
+        ablation_per_patient[pid] = abl_res
 
-    # 4c. False alarm clustering
-    y_pred_all = (y_prob_all >= 0.5).astype(int)
-    fa_clustering = analyze_false_alarm_clustering(y_true_all, y_pred_all, wst_test)
-    logger.info(
-        f"  FA clustering: n={fa_clustering['n_false_alarms']} | "
-        f"CV={fa_clustering.get('iai_cv', 'N/A')} | "
-        f"Fano={fa_clustering.get('fano_factor', 'N/A')} | "
-        f"{fa_clustering.get('interpretation', '')}"
-    )
+        # Exact 18-channel spatial importance
+        ch_res = channel_importance_analysis(
+            X=X_full, y=y, seizure_ids=sids, channel_names=ch_names,
+            model_factory_fn=abl_factory, timeline_sec=tl, config=default_config,
+        )
+        channel_per_patient[pid] = ch_res
 
-    # 4d. Biomarker ablation
-    logger.info("  Running biomarker ablation study (takes ~2-5 min)...")
-    ablation_results = biomarker_ablation_study(
-        X=X_features,
-        y=y,
-        seizure_ids=seizure_ids,
-        model_class=RandomForestSeizurePredictor,
-        model_kwargs={'n_estimators': 100, 'random_state': 42}   # Fewer trees for speed
-    )
+        per_patient_audit[pid] = {
+            "patient": pid,
+            "model": selected_model,
+            "full_pooled_auc": full_auc,
+            "per_seizure_breakdown": sz_bk,
+            "lead_time_analysis": lt_stats,
+            "false_alarm_clustering": fa_clust,
+            "ablation_study": abl_res,
+            "channel_importance": ch_res,
+        }
 
-    # 4e. Channel importance
-    logger.info("  Running channel importance analysis (takes ~2-5 min)...")
-    channel_results = channel_importance_analysis(
-        X=X_features,
-        y=y,
-        seizure_ids=seizure_ids,
-        model_class=RandomForestSeizurePredictor,
-        model_kwargs={'n_estimators': 100, 'random_state': 42}
-    )
+        with open(TABLES_DIR / f"{pid}_checkpoint3_error_analysis.json", 'w', encoding='utf-8') as f:
+            json.dump(_serialise(per_patient_audit[pid]), f, indent=2)
 
-    # ── 5. Generate Figures ────────────────────────────────────────────────
-    logger.info("[Step 5/5] Generating figures...")
+    # Aggregate cohort ablation & channel importance
+    abl_keys = list(ablation_per_patient[patients[0]].keys())
+    cohort_ablation: Dict[str, Dict[str, float]] = {}
+    for k in abl_keys:
+        p_aucs = [ablation_per_patient[p][k]["pooled_auc"] for p in patients]
+        deltas = [ablation_per_patient[p][k]["delta_auc"] for p in patients]
+        cohort_ablation[k] = {
+            "pooled_auc": float(np.mean(p_aucs)),
+            "delta_auc": float(np.mean(deltas)),
+            "delta_auc_std": float(np.std(deltas)),
+        }
 
+    cohort_channels: Dict[str, Dict[str, float]] = {}
+    for ch in channel_names_ref:
+        c_aucs = [channel_per_patient[p][ch]["pooled_auc"] for p in patients]
+        cohort_channels[ch] = {
+            "pooled_auc": float(np.mean(c_aucs)),
+            "auc_mean": float(np.mean(c_aucs)),
+            "auc_std": float(np.std(c_aucs)),
+        }
+
+    cohort_lt = compute_lead_time_distribution(all_sz_breakdown, sph_min=default_config.sph_min)
+    cohort_fa_events = sum(per_patient_audit[p]["false_alarm_clustering"]["n_false_alarm_events"] for p in patients)
+    cohort_ii_hours = sum(per_patient_audit[p]["false_alarm_clustering"]["total_interictal_hours"] for p in patients)
+    cohort_fpr_h = float(cohort_fa_events / cohort_ii_hours) if cohort_ii_hours > 0 else 0.0
+
+    # Generate cohort CP3 figures
     plot_per_seizure_breakdown(
-        per_seizure_results=seizure_breakdown,
-        model_name='Random Forest',
-        output_path=FIGURES_DIR / f'{PATIENT_ID}_cp3_per_seizure_breakdown.png'
+        all_sz_breakdown,
+        model_name=selected_model,
+        output_path=FIGURES_DIR / "cp3_per_seizure_breakdown.png",
     )
-    logger.info("  ✓ Per-seizure breakdown")
-
     plot_lead_time_histogram(
-        lead_time_stats=lead_time_stats,
+        cohort_lt,
         sph_min=default_config.sph_min,
-        output_path=FIGURES_DIR / f'{PATIENT_ID}_cp3_lead_time_histogram.png'
+        output_path=FIGURES_DIR / "cp3_lead_time_histogram.png",
     )
-    logger.info("  ✓ Lead-time histogram")
-
-    if fa_clustering.get('n_false_alarms', 0) > 2:
-        plot_false_alarm_iai(
-            fa_clustering=fa_clustering,
-            output_path=FIGURES_DIR / f'{PATIENT_ID}_cp3_false_alarm_iai.png'
-        )
-        logger.info("  ✓ False alarm IAI")
-
     plot_ablation_study(
-        ablation_results=ablation_results,
-        output_path=FIGURES_DIR / f'{PATIENT_ID}_cp3_ablation_study.png'
+        cohort_ablation,
+        title_suffix=f" — Mean Across Cohort ({', '.join(patients)})",
+        output_path=FIGURES_DIR / "cp3_ablation_study.png",
     )
-    logger.info("  ✓ Ablation study")
-
     plot_channel_heatmap(
-        channel_results=channel_results,
-        output_path=FIGURES_DIR / f'{PATIENT_ID}_cp3_channel_heatmap.png'
+        cohort_channels,
+        full_model_auc=float(np.mean(full_aucs)),
+        title_suffix=f" — Cohort Mean ({', '.join(patients)})",
+        output_path=FIGURES_DIR / "cp3_channel_heatmap.png",
     )
-    logger.info("  ✓ Channel heatmap")
 
-    # ── Save Summary JSON ─────────────────────────────────────────────────
-    def _ser(obj):
-        if isinstance(obj, dict): return {k: _ser(v) for k, v in obj.items()}
-        if isinstance(obj, (list, tuple)): return [_ser(v) for v in obj]
-        if isinstance(obj, np.integer): return int(obj)
-        if isinstance(obj, np.floating): return float(obj)
-        if isinstance(obj, np.ndarray): return obj.tolist()
-        return obj
+    # Generate IAI plot if any patient had >= 5 false alarm events
+    for pid in patients:
+        fa = per_patient_audit[pid]["false_alarm_clustering"]
+        if fa["n_false_alarm_events"] >= 5:
+            plot_false_alarm_iai(fa, output_path=FIGURES_DIR / f"{pid}_cp3_false_alarm_iai.png")
 
     summary = {
-        'patient': PATIENT_ID,
-        'checkpoint': 3,
-        'best_model': 'Random Forest',
-        'per_seizure_breakdown': _ser(seizure_breakdown),
-        'lead_time_analysis': _ser(lead_time_stats),
-        'false_alarm_clustering': _ser(fa_clustering),
-        'ablation_study': _ser(ablation_results),
-        'channel_importance': _ser(channel_results)
+        "checkpoint": 3,
+        "selected_model": selected_model,
+        "patients": patients,
+        "cohort_lead_time": cohort_lt,
+        "cohort_false_alarms": {
+            "total_events": int(cohort_fa_events),
+            "total_interictal_hours": float(cohort_ii_hours),
+            "fpr_per_hour": cohort_fpr_h,
+        },
+        "cohort_ablation_study": cohort_ablation,
+        "cohort_channel_importance": cohort_channels,
+        "per_patient": per_patient_audit,
     }
+    out_all = TABLES_DIR / "multi_patient_checkpoint3_error_analysis.json"
+    with open(out_all, 'w', encoding='utf-8') as f:
+        json.dump(_serialise(summary), f, indent=2)
 
-    out_path = TABLES_DIR / f'{PATIENT_ID}_checkpoint3_error_analysis.json'
-    with open(out_path, 'w', encoding='utf-8') as f:
-        json.dump(summary, f, indent=2)
+    # Sync all generated figures into report/figures/
+    report_figs = PROJECT_ROOT / "report" / "figures"
+    report_figs.mkdir(parents=True, exist_ok=True)
+    for png in FIGURES_DIR.glob("*.png"):
+        shutil.copy2(png, report_figs / png.name)
 
-    logger.info("=" * 65)
-    logger.info("Checkpoint 3 Complete")
-    logger.info(f"Figures: results/figures/ | JSON: {out_path}")
-    logger.info("=" * 65)
+    logger.info(f"\nSaved Checkpoint 3 summary -> {out_all}")
+    return summary
 
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    pats = sys.argv[1:] if len(sys.argv) > 1 else default_config.target_patients
+    run_checkpoint3(pats)

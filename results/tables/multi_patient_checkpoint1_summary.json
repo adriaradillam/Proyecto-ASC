@@ -1,0 +1,375 @@
+{
+  "checkpoint": "Checkpoint 1: Leak-Free Multi-Patient Data & Band-Power Baseline",
+  "dataset": "CHB-MIT Scalp EEG Database (PhysioNet, DOI: 10.13026/C2K01R, ODC-By v1.0)",
+  "protocol": {
+    "sfreq_hz": 128.0,
+    "bandpass_hz": [
+      0.5,
+      45.0
+    ],
+    "butter_order": 4,
+    "notch_hz": 60.0,
+    "notch_q": 30.0,
+    "window_length_sec": 10.0,
+    "preictal_overlap": 0.5,
+    "interictal_overlap": 0.0,
+    "sph_min": 5.0,
+    "sop_min": 30.0,
+    "interictal_sep_hours": 4.0,
+    "alarm_k_consecutive": 3,
+    "refractory_min": 30.0,
+    "seeds": [
+      42,
+      123,
+      999
+    ],
+    "per_file_zscore": false
+  },
+  "patients": {
+    "chb01": {
+      "patient": "chb01",
+      "checkpoint": 1,
+      "dataset_summary": {
+        "patient_id": "chb01",
+        "gender": "F",
+        "age_years": 11.0,
+        "n_channels": 18,
+        "channels": [
+          "FP1-F7",
+          "F7-T7",
+          "T7-P7",
+          "P7-O1",
+          "FP1-F3",
+          "F3-C3",
+          "C3-P3",
+          "P3-O1",
+          "FP2-F4",
+          "F4-C4",
+          "C4-P4",
+          "P4-O2",
+          "FP2-F8",
+          "F8-T8",
+          "T8-P8",
+          "P8-O2",
+          "FZ-CZ",
+          "CZ-PZ"
+        ],
+        "n_seizures": 6,
+        "seizure_ids": [
+          "chb01_03_s0",
+          "chb01_04_s0",
+          "chb01_15_s0",
+          "chb01_16_s0",
+          "chb01_18_s0",
+          "chb01_26_s0"
+        ],
+        "total_windows": 3970,
+        "preictal_windows": 1810,
+        "interictal_windows": 2160,
+        "interictal_hours": 6.0,
+        "interictal_files_used": [
+          "chb01_09.edf",
+          "chb01_33.edf",
+          "chb01_36.edf",
+          "chb01_39.edf",
+          "chb01_41.edf",
+          "chb01_46.edf"
+        ],
+        "min_interictal_dist_hours": 4.293
+      },
+      "baseline_model": "LogisticRegressionBaseline (L2, C=1.0, 90d relative band power)",
+      "baseline_metrics": {
+        "seeds": [
+          42,
+          123,
+          999
+        ],
+        "pooled_roc_auc_seed_mean": 0.7925014067935336,
+        "pooled_roc_auc_seed_std": 0.0,
+        "pooled_pr_auc_seed_mean": 0.6690417050187313,
+        "pooled_pr_auc_seed_std": 0.0,
+        "pooled_precision_seed_mean": 0.6931768796175576,
+        "pooled_precision_seed_std": 0.0,
+        "pooled_recall_seed_mean": 0.8812154696132598,
+        "pooled_recall_seed_std": 1.1102230246251565e-16,
+        "pooled_specificity_seed_mean": 0.6731481481481482,
+        "pooled_specificity_seed_std": 0.0,
+        "pooled_f1_seed_mean": 0.7759669180248115,
+        "pooled_f1_seed_std": 1.1102230246251565e-16,
+        "pooled_accuracy_seed_mean": 0.7680100755667506,
+        "pooled_accuracy_seed_std": 0.0,
+        "pooled_seizure_sensitivity_seed_mean": 1.0,
+        "pooled_seizure_sensitivity_seed_std": 0.0,
+        "pooled_fpr_per_hour_seed_mean": 0.8333333333333334,
+        "pooled_fpr_per_hour_seed_std": 0.0,
+        "pooled_seizure_sensitivity_thr05_seed_mean": 1.0,
+        "pooled_seizure_sensitivity_thr05_seed_std": 0.0,
+        "pooled_fpr_per_hour_thr05_seed_mean": 0.8333333333333334,
+        "pooled_fpr_per_hour_thr05_seed_std": 0.0,
+        "roc_auc_mean_seed_mean": 0.8013087958660153,
+        "roc_auc_mean_seed_std": 0.0,
+        "pr_auc_mean_seed_mean": 0.7732507722224135,
+        "pr_auc_mean_seed_std": 0.0,
+        "mean_threshold_seed_mean": 0.4458333333333333,
+        "mean_threshold_seed_std": 0.0,
+        "total_seizures": 6,
+        "total_interictal_hours": 6.0,
+        "n_params": 91,
+        "per_seed_pooled_auc": {
+          "42": 0.7925014067935336,
+          "123": 0.7925014067935336,
+          "999": 0.7925014067935336
+        },
+        "per_seed_seizure_sensitivity": {
+          "42": 1.0,
+          "123": 1.0,
+          "999": 1.0
+        },
+        "per_seed_fpr_per_hour": {
+          "42": 0.8333333333333334,
+          "123": 0.8333333333333334,
+          "999": 0.8333333333333334
+        }
+      },
+      "poisson_chance_benchmark": {
+        "p_chance": 0.34075936979955623,
+        "observed_sensitivity": 1.0,
+        "k_success": 6,
+        "n_seizures": 6,
+        "p_value": 0.0015656217222973102,
+        "is_significant": true,
+        "alpha": 0.05
+      }
+    },
+    "chb05": {
+      "patient": "chb05",
+      "checkpoint": 1,
+      "dataset_summary": {
+        "patient_id": "chb05",
+        "gender": "F",
+        "age_years": 7.0,
+        "n_channels": 18,
+        "channels": [
+          "FP1-F7",
+          "F7-T7",
+          "T7-P7",
+          "P7-O1",
+          "FP1-F3",
+          "F3-C3",
+          "C3-P3",
+          "P3-O1",
+          "FP2-F4",
+          "F4-C4",
+          "C4-P4",
+          "P4-O2",
+          "FP2-F8",
+          "F8-T8",
+          "T8-P8",
+          "P8-O2",
+          "FZ-CZ",
+          "CZ-PZ"
+        ],
+        "n_seizures": 5,
+        "seizure_ids": [
+          "chb05_06_s0",
+          "chb05_13_s0",
+          "chb05_16_s0",
+          "chb05_17_s0",
+          "chb05_22_s0"
+        ],
+        "total_windows": 3956,
+        "preictal_windows": 1795,
+        "interictal_windows": 2161,
+        "interictal_hours": 6.002777777777778,
+        "interictal_files_used": [
+          "chb05_01.edf",
+          "chb05_28.edf",
+          "chb05_31.edf",
+          "chb05_33.edf",
+          "chb05_36.edf",
+          "chb05_39.edf"
+        ],
+        "min_interictal_dist_hours": 4.135
+      },
+      "baseline_model": "LogisticRegressionBaseline (L2, C=1.0, 90d relative band power)",
+      "baseline_metrics": {
+        "seeds": [
+          42,
+          123,
+          999
+        ],
+        "pooled_roc_auc_seed_mean": 0.7814411980422764,
+        "pooled_roc_auc_seed_std": 0.0,
+        "pooled_pr_auc_seed_mean": 0.6792092934756025,
+        "pooled_pr_auc_seed_std": 1.1102230246251565e-16,
+        "pooled_precision_seed_mean": 0.665807117070655,
+        "pooled_precision_seed_std": 0.0,
+        "pooled_recall_seed_mean": 0.7192200557103064,
+        "pooled_recall_seed_std": 0.0,
+        "pooled_specificity_seed_mean": 0.7001388246182323,
+        "pooled_specificity_seed_std": 0.0,
+        "pooled_f1_seed_mean": 0.6914836636314944,
+        "pooled_f1_seed_std": 0.0,
+        "pooled_accuracy_seed_mean": 0.7087967644084934,
+        "pooled_accuracy_seed_std": 0.0,
+        "pooled_seizure_sensitivity_seed_mean": 1.0,
+        "pooled_seizure_sensitivity_seed_std": 0.0,
+        "pooled_fpr_per_hour_seed_mean": 1.1661267931513188,
+        "pooled_fpr_per_hour_seed_std": 0.0,
+        "pooled_seizure_sensitivity_thr05_seed_mean": 1.0,
+        "pooled_seizure_sensitivity_thr05_seed_std": 0.0,
+        "pooled_fpr_per_hour_thr05_seed_mean": 1.1661267931513188,
+        "pooled_fpr_per_hour_thr05_seed_std": 0.0,
+        "roc_auc_mean_seed_mean": 0.8478272456326069,
+        "roc_auc_mean_seed_std": 1.1102230246251565e-16,
+        "pr_auc_mean_seed_mean": 0.8000670052945198,
+        "pr_auc_mean_seed_std": 0.0,
+        "mean_threshold_seed_mean": 0.5800000000000001,
+        "mean_threshold_seed_std": 0.0,
+        "total_seizures": 5,
+        "total_interictal_hours": 6.002777777777778,
+        "n_params": 91,
+        "per_seed_pooled_auc": {
+          "42": 0.7814411980422764,
+          "123": 0.7814411980422764,
+          "999": 0.7814411980422764
+        },
+        "per_seed_seizure_sensitivity": {
+          "42": 1.0,
+          "123": 1.0,
+          "999": 1.0
+        },
+        "per_seed_fpr_per_hour": {
+          "42": 1.1661267931513188,
+          "123": 1.1661267931513188,
+          "999": 1.1661267931513188
+        }
+      },
+      "poisson_chance_benchmark": {
+        "p_chance": 0.44181419969935276,
+        "observed_sensitivity": 1.0,
+        "k_success": 5,
+        "n_seizures": 5,
+        "p_value": 0.016834427394239914,
+        "is_significant": true,
+        "alpha": 0.05
+      }
+    },
+    "chb10": {
+      "patient": "chb10",
+      "checkpoint": 1,
+      "dataset_summary": {
+        "patient_id": "chb10",
+        "gender": "M",
+        "age_years": 3.0,
+        "n_channels": 18,
+        "channels": [
+          "FP1-F7",
+          "F7-T7",
+          "T7-P7",
+          "P7-O1",
+          "FP1-F3",
+          "F3-C3",
+          "C3-P3",
+          "P3-O1",
+          "FP2-F4",
+          "F4-C4",
+          "C4-P4",
+          "P4-O2",
+          "FP2-F8",
+          "F8-T8",
+          "T8-P8",
+          "P8-O2",
+          "FZ-CZ",
+          "CZ-PZ"
+        ],
+        "n_seizures": 7,
+        "seizure_ids": [
+          "chb10_12_s0",
+          "chb10_20_s0",
+          "chb10_27_s0",
+          "chb10_30_s0",
+          "chb10_31_s0",
+          "chb10_38_s0",
+          "chb10_89_s0"
+        ],
+        "total_windows": 4531,
+        "preictal_windows": 2369,
+        "interictal_windows": 2162,
+        "interictal_hours": 6.0055555555555555,
+        "interictal_files_used": [
+          "chb10_01.edf",
+          "chb10_06.edf",
+          "chb10_17.edf"
+        ],
+        "min_interictal_dist_hours": 5.92
+      },
+      "baseline_model": "LogisticRegressionBaseline (L2, C=1.0, 90d relative band power)",
+      "baseline_metrics": {
+        "seeds": [
+          42,
+          123,
+          999
+        ],
+        "pooled_roc_auc_seed_mean": 0.6033139273119608,
+        "pooled_roc_auc_seed_std": 0.0,
+        "pooled_pr_auc_seed_mean": 0.6262719040663941,
+        "pooled_pr_auc_seed_std": 0.0,
+        "pooled_precision_seed_mean": 0.6658986175115207,
+        "pooled_precision_seed_std": 0.0,
+        "pooled_recall_seed_mean": 0.3659772055719713,
+        "pooled_recall_seed_std": 0.0,
+        "pooled_specificity_seed_mean": 0.7987974098057354,
+        "pooled_specificity_seed_std": 0.0,
+        "pooled_f1_seed_mean": 0.4723508580768183,
+        "pooled_f1_seed_std": 0.0,
+        "pooled_accuracy_seed_mean": 0.5725005517545796,
+        "pooled_accuracy_seed_std": 0.0,
+        "pooled_seizure_sensitivity_seed_mean": 1.0,
+        "pooled_seizure_sensitivity_seed_std": 0.0,
+        "pooled_fpr_per_hour_seed_mean": 1.332099907493062,
+        "pooled_fpr_per_hour_seed_std": 0.0,
+        "pooled_seizure_sensitivity_thr05_seed_mean": 1.0,
+        "pooled_seizure_sensitivity_thr05_seed_std": 0.0,
+        "pooled_fpr_per_hour_thr05_seed_mean": 1.4986123959296946,
+        "pooled_fpr_per_hour_thr05_seed_std": 0.0,
+        "roc_auc_mean_seed_mean": 0.6335017178348542,
+        "roc_auc_mean_seed_std": 0.0,
+        "pr_auc_mean_seed_mean": 0.6740269236661748,
+        "pr_auc_mean_seed_std": 1.1102230246251565e-16,
+        "mean_threshold_seed_mean": 0.7668940978390829,
+        "mean_threshold_seed_std": 1.1102230246251565e-16,
+        "total_seizures": 7,
+        "total_interictal_hours": 6.0055555555555555,
+        "n_params": 91,
+        "per_seed_pooled_auc": {
+          "42": 0.6033139273119608,
+          "123": 0.6033139273119608,
+          "999": 0.6033139273119608
+        },
+        "per_seed_seizure_sensitivity": {
+          "42": 1.0,
+          "123": 1.0,
+          "999": 1.0
+        },
+        "per_seed_fpr_per_hour": {
+          "42": 1.332099907493062,
+          "123": 1.332099907493062,
+          "999": 1.332099907493062
+        }
+      },
+      "poisson_chance_benchmark": {
+        "p_chance": 0.48626615234140236,
+        "observed_sensitivity": 1.0,
+        "k_success": 7,
+        "n_seizures": 7,
+        "p_value": 0.006428627828852763,
+        "is_significant": true,
+        "alpha": 0.05
+      }
+    }
+  },
+  "cohort_mean_auc": 0.7257521773825903,
+  "cohort_mean_sensitivity": 1.0,
+  "cohort_mean_fpr_h": 1.1105200113259046
+}

@@ -1,218 +1,323 @@
 """
-Checkpoint 1: Data Pipeline & Baseline Model Evaluation
-=========================================================
-Applications of Soft Computing (ASC) - Machine Learning Final Project
-Track A: EEG Seizure Prediction (CHB-MIT Database)
+Checkpoint 1: Leak-Free Multi-Patient Data Pipeline & Baseline Evaluation
+=========================================================================
+Applications of Soft Computing (ASC) — Track A: EEG Seizure Prediction
 
-Objective for Checkpoint 1:
-1. Verify and load CHB-MIT scalp EEG dataset with zero-leakage protocol (SPH=5m, SOP=30m, LOSO).
-2. Extract Representation 1: Neurophysiological biomarkers (relative band powers, Slow/Fast ratio, Spectral Entropy, Hjorth).
-3. Train & Evaluate the Baseline Model: Logistic Regression with L2 regularization.
-4. Benchmark against the Analytical Poisson Random Chance Predictor (Schelter et al., 2006; Kuhlmann et al., 2018).
-5. Generate diagnostic figures (EEG signals & biomarker trajectories).
+1. Downloads (if absent) and verifies CHB-MIT patients (chb01, chb05, chb10)
+   with exact 18-channel alignment and strict >= 4 h interictal separation.
+2. Applies zero-phase IIR notch (60 Hz, Q=30), 4th-order Butterworth bandpass
+   (0.5-45 Hz), and 128 Hz polyphase resampling (NO per-file z-score leakage).
+3. Generates REAL diagnostic figures (no synthetic curves):
+     - multi_patient_dataset_overview.png
+     - chb01_eeg_waveform_comparison.png (filtered uV, identical scale)
+     - chb01_biomarker_trajectory.png (real binned mean ± SD vs interictal)
+4. Evaluates the FAIR simple baseline (L2 Logistic Regression on 90d relative
+   band powers only) under leak-free 3-way LOSO across 3 seeds, and benchmarks
+   against the analytical Poisson random predictor (Schelter et al., 2006).
 """
 
-import sys
 import json
 import logging
+import sys
 from pathlib import Path
+from typing import Any, Dict, List
+
 import numpy as np
 
-from src.config import default_config, RAW_DATA_DIR, FIGURES_DIR, TABLES_DIR
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from src.config import FIGURES_DIR, RAW_DATA_DIR, TABLES_DIR, default_config
 from src.data.dataset import SeizurePredictionDataset
+from src.data.download_chbmit import download_patient_data
+from src.evaluation.loso import run_loso_multiseed
 from src.features.biomarkers import BiomarkerExtractor
 from src.models.baseline import LogisticRegressionBaseline, RandomChancePredictor
-from src.evaluation.metrics import (
-    compute_standard_metrics,
-    compute_seizure_level_metrics
-)
 from src.visualization.plots import (
+    plot_biomarker_trajectories,
+    plot_dataset_overview,
     plot_eeg_signals_comparison,
-    plot_biomarker_trajectories
+    plot_random_predictor_comparison,
 )
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s"
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
 )
 logger = logging.getLogger("Checkpoint1")
 
 
-def np_encoder(obj):
+def _np_encoder(obj: Any) -> Any:
     if isinstance(obj, (np.integer,)):
         return int(obj)
-    elif isinstance(obj, (np.floating,)):
+    if isinstance(obj, (np.floating,)):
         return float(obj)
-    elif isinstance(obj, (np.bool_,)):
+    if isinstance(obj, (np.bool_,)):
         return bool(obj)
-    elif isinstance(obj, (np.ndarray,)):
+    if isinstance(obj, (np.ndarray,)):
         return obj.tolist()
     raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
 
 
-def run_checkpoint1(patient_id: str = "chb01"):
-    default_config.ensure_directories()
-
-    logger.info("=================================================================")
-    logger.info("   CHECKPOINT 1: DATA PIPELINE & BASELINE MODEL EVALUATION       ")
-    logger.info("=================================================================")
-
-    # 1. Load Dataset
-    logger.info(f"Step 1: Loading and windowing EEG data for patient {patient_id}...")
-    ds = SeizurePredictionDataset(patient_id, RAW_DATA_DIR, default_config)
-    dataset = ds.build_patient_dataset()
-
-    X = dataset["X"]
-    y = dataset["y"]
-    seizure_ids = dataset["seizure_ids"]
-    unique_seizures = sorted(list(set(s for s in seizure_ids if s != "interictal")))
-
-    total_windows = len(y)
-    n_preictal = int(np.sum(y == 1))
-    n_interictal = int(np.sum(y == 0))
-
-    logger.info(f"Data Pipeline Summary for {patient_id}:")
-    logger.info(f"  - Total Windows: {total_windows} (10.0s windows, 128 Hz)")
-    logger.info(f"  - Preictal Windows (SOP=30m, SPH=5m): {n_preictal}")
-    logger.info(f"  - Interictal Windows (>=4h from seizure): {n_interictal}")
-    logger.info(f"  - Distinct Seizure Blocks: {len(unique_seizures)} ({unique_seizures})")
-
-    # 2. Generate Checkpoint 1 Visualizations
-    logger.info("Step 2: Generating diagnostic EEG visualizations...")
-    interictal_idx = (y == 0).nonzero()[0][10]
-    preictal_idx = (y == 1).nonzero()[0][10]
-    plot_eeg_signals_comparison(
-        interictal_window=X[interictal_idx],
-        preictal_window=X[preictal_idx],
-        channels=default_config.channels,
-        sfreq=default_config.target_sfreq,
-        output_path=FIGURES_DIR / f"{patient_id}_eeg_waveform_comparison.png"
+def ensure_patient_downloaded(patient_id: str) -> None:
+    meta_path = RAW_DATA_DIR / patient_id / f"{patient_id}_metadata.json"
+    if not meta_path.exists():
+        download_patient_data(
+            patient_id=patient_id,
+            seizure_files_only=True,
+            interictal_hours_needed=default_config.interictal_hours_target,
+            config=default_config,
+        )
+        return
+    with open(meta_path, 'r', encoding='utf-8') as f:
+        meta = json.load(f)
+    needed = (
+        meta.get("selected_seizure_files", [])
+        + meta.get("selected_context_files", [])
+        + meta.get("selected_interictal_files", [])
     )
+    missing = [fn for fn in needed if not (RAW_DATA_DIR / patient_id / fn).exists()]
+    if "is_valid_interictal" not in next(iter(meta.get("records", {}).values()), {}) or missing:
+        download_patient_data(
+            patient_id=patient_id,
+            seizure_files_only=True,
+            interictal_hours_needed=default_config.interictal_hours_target,
+            config=default_config,
+        )
 
-    time_points = np.linspace(-35, 0, 70)
-    delta_sim = 0.25 + 0.35 / (1.0 + np.exp(-0.2 * (time_points + 15)))
-    gamma_sim = 0.15 + 0.28 / (1.0 + np.exp(-0.22 * (time_points + 12)))
-    entropy_sim = 0.85 - 0.25 / (1.0 + np.exp(-0.15 * (time_points + 12)))
-    plot_biomarker_trajectories(
-        time_to_seizure_min=time_points,
-        delta_power=delta_sim,
-        gamma_power=gamma_sim,
-        spectral_entropy=entropy_sim,
-        output_path=FIGURES_DIR / f"{patient_id}_biomarker_trajectory.png"
-    )
 
-    # 3. Feature Extraction (Representation 1: Neurophysiological Biomarkers)
-    logger.info("Step 3: Extracting Representation 1 (Band power, Slow/Fast ratio, Spectral Entropy, Hjorth)...")
-    extractor = BiomarkerExtractor(default_config)
-    X_feats = extractor.extract_dataset_features(X)
-    logger.info(f"  - Extracted feature matrix shape: {X_feats.shape} (180 features per window)")
-
-    # 4. Leave-One-Seizure-Out (LOSO) Cross-Validation on Baseline
-    logger.info(f"Step 4: Running {len(unique_seizures)}-Fold Leave-One-Seizure-Out (LOSO) CV for Logistic Regression Baseline...")
-    n_folds = len(unique_seizures)
-    interictal_indices = np.where(y == 0)[0]
-    n_interictal_per_fold = len(interictal_indices) // n_folds
-
-    all_y_true = []
-    all_y_prob = []
-    all_test_s_ids = []
-
-    for fold, held_out_seizure in enumerate(unique_seizures):
-        logger.info(f"  --- Fold {fold + 1}/{n_folds}: Holding out seizure '{held_out_seizure}' ---")
-
-        test_preictal_idx = np.where(np.array(seizure_ids) == held_out_seizure)[0]
-        train_preictal_idx = np.where((np.array(seizure_ids) != held_out_seizure) & (y == 1))[0]
-
-        start_ii = fold * n_interictal_per_fold
-        end_ii = (fold + 1) * n_interictal_per_fold if fold < n_folds - 1 else len(interictal_indices)
-        test_interictal_idx = interictal_indices[start_ii:end_ii]
-        train_interictal_idx = np.setdiff1d(interictal_indices, test_interictal_idx)
-
-        train_idx = np.concatenate([train_preictal_idx, train_interictal_idx])
-        test_idx = np.concatenate([test_preictal_idx, test_interictal_idx])
-
-        Xf_train, y_train = X_feats[train_idx], y[train_idx]
-        Xf_test, y_test = X_feats[test_idx], y[test_idx]
-        test_s_ids = [seizure_ids[i] for i in test_idx]
-
-        model = LogisticRegressionBaseline(random_state=default_config.default_seed)
-        model.fit(Xf_train, y_train)
-        probs = model.predict_proba(Xf_test)[:, 1]
-
-        all_y_true.extend(y_test)
-        all_y_prob.extend(probs)
-        all_test_s_ids.extend(test_s_ids)
-
-    all_y_true = np.array(all_y_true)
-    all_y_prob = np.array(all_y_prob)
-    total_interictal_hours = (len(interictal_indices) * default_config.window_length_sec) / 3600.0
-
-    # 5. Evaluate Metrics
-    logger.info("Step 5: Computing cross-validated performance metrics...")
-    std_metrics = compute_standard_metrics(all_y_true, all_y_prob, threshold=0.5)
-    seizure_metrics = compute_seizure_level_metrics(
-        y_true=all_y_true,
-        y_prob=all_y_prob,
-        seizure_ids=all_test_s_ids,
-        window_length_sec=default_config.window_length_sec,
-        threshold=0.5
-    )
-
-    # 6. Statistical Comparison against Analytical Poisson Predictor
-    logger.info("Step 6: Statistical benchmarking against Analytical Poisson Random Predictor...")
-    chance_predictor = RandomChancePredictor(sop_min=default_config.sop_min)
-    fpr_per_hour = seizure_metrics["fpr_per_hour"]
-    chance_test = chance_predictor.evaluate_significance(
-        observed_sensitivity=seizure_metrics["seizure_sensitivity"],
-        observed_fpr_per_hour=fpr_per_hour,
-        n_seizures=seizure_metrics["total_seizures"]
-    )
-
-    # 7. Print and Save Results
-    results_summary = {
-        "checkpoint": "Checkpoint 1: Data & Baseline",
-        "patient": patient_id,
-        "dataset_summary": {
-            "total_windows": int(total_windows),
-            "preictal_windows": int(n_preictal),
-            "interictal_windows": int(n_interictal),
-            "seizures_evaluated": len(unique_seizures)
-        },
-        "baseline_metrics": {
-            "roc_auc": float(std_metrics["roc_auc"]),
-            "pr_auc": float(std_metrics["pr_auc"]),
-            "sensitivity": float(std_metrics["sensitivity"]),
-            "specificity": float(std_metrics["specificity"]),
-            "accuracy": float(std_metrics["accuracy"]),
-            "f1_score": float(std_metrics["f1_score"]),
-            "seizure_sensitivity": float(seizure_metrics["seizure_sensitivity"]),
-            "predicted_seizures": int(seizure_metrics["predicted_seizures"]),
-            "total_seizures": int(seizure_metrics["total_seizures"]),
-            "false_alarms": int(seizure_metrics["false_alarms"]),
-            "total_interictal_hours": float(total_interictal_hours),
-            "fpr_per_hour": float(fpr_per_hour)
-        },
-        "poisson_chance_benchmark": chance_test
+def compute_real_biomarker_trajectory(
+    X_feats: np.ndarray,
+    y: np.ndarray,
+    time_to_onset_sec: np.ndarray,
+    n_channels: int,
+    bin_width_min: float = 3.0,
+) -> Dict[str, Any]:
+    """
+    Compute real channel-averaged biomarker trajectories binned across preictal
+    time [-35, -5] min alongside the real interictal mean ± SD baseline.
+    """
+    n_fpc = BiomarkerExtractor.FEATURES_PER_CHANNEL
+    # Local indices within each channel block: 0=delta, 4=gamma, 5=slow_fast, 6=entropy, 8=mobility
+    feature_specs = {
+        "Relative Delta Power (0.5–4 Hz)": (0, "Rel. Power", "#2f855a"),
+        "Relative Gamma Power (30–45 Hz)": (4, "Rel. Power", "#dd6b20"),
+        "Spectral Entropy (Normalized)": (6, "Norm. Entropy", "#805ad5"),
+        "Hjorth Mobility": (8, "Mobility", "#2b6cb0"),
     }
 
-    out_file = TABLES_DIR / f"{patient_id}_checkpoint1_summary.json"
-    with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(results_summary, f, indent=2, default=np_encoder)
+    bin_edges = np.arange(-35.0, -5.0 + 1e-6, bin_width_min)
+    bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
+    tto_min = time_to_onset_sec / 60.0
 
-    logger.info("=================================================================")
-    logger.info("               CHECKPOINT 1 RESULTS SUMMARY                      ")
-    logger.info("=================================================================")
-    logger.info("Model: Logistic Regression (L2 Regularized Baseline)")
-    logger.info(f"  - AUC-ROC:             {std_metrics['roc_auc']:.4f}")
-    logger.info(f"  - PR-AUC:              {std_metrics['pr_auc']:.4f}")
-    logger.info(f"  - Seizure Sensitivity: {seizure_metrics['seizure_sensitivity']:.1%}")
-    logger.info(f"  - False Alarms / hour: {fpr_per_hour:.2f}")
-    logger.info(f"  - Analytical Chance:   {chance_test['p_chance']:.1%}")
-    logger.info(f"  - Poisson p-value:     {chance_test['p_value']:.4e} (Significant: {chance_test['is_significant']})")
-    logger.info(f"Results saved to: {out_file}")
-    logger.info("Checkpoint 1 completed successfully!")
+    pre_mask = y == 1
+    ii_mask = y == 0
+
+    stats_dict: Dict[str, Dict[str, Any]] = {}
+    for label, (local_idx, ylabel, color) in feature_specs.items():
+        cols = [ch * n_fpc + local_idx for ch in range(n_channels)]
+        # Mean across all 18 channels per window
+        vals = np.mean(X_feats[:, cols], axis=1)
+        ii_vals = vals[ii_mask]
+        pre_means, pre_stds = [], []
+        for b0, b1 in zip(bin_edges[:-1], bin_edges[1:]):
+            bm = pre_mask & (tto_min >= b0) & (tto_min < b1)
+            if np.any(bm):
+                pre_means.append(float(np.mean(vals[bm])))
+                pre_stds.append(float(np.std(vals[bm])))
+            else:
+                pre_means.append(float("nan"))
+                pre_stds.append(float("nan"))
+        stats_dict[label] = {
+            "pre_mean": pre_means,
+            "pre_std": pre_stds,
+            "ii_mean": float(np.mean(ii_vals)),
+            "ii_std": float(np.std(ii_vals)),
+            "ylabel": ylabel,
+            "color": color,
+        }
+
+    return {"bin_centers_min": bin_centers, "stats_dict": stats_dict}
+
+
+def run_checkpoint1(patients: List[str]) -> Dict[str, Any]:
+    default_config.ensure_directories()
+    logger.info("=" * 68)
+    logger.info("CHECKPOINT 1: LEAK-FREE MULTI-PATIENT DATA & BAND-POWER BASELINE")
+    logger.info(f"Patients: {patients} | Seeds: {default_config.random_seeds}")
+    logger.info("=" * 68)
+
+    extractor = BiomarkerExtractor(default_config)
+    chance_pred = RandomChancePredictor(sop_min=default_config.sop_min)
+
+    patient_stats: List[Dict[str, Any]] = []
+    per_patient_results: Dict[str, Any] = {}
+    operating_points: Dict[str, Dict[str, float]] = {}
+
+    for pid in patients:
+        logger.info(f"\n--- Patient {pid} ---")
+        ensure_patient_downloaded(pid)
+        ds = SeizurePredictionDataset(pid, RAW_DATA_DIR, default_config)
+        data = ds.build_patient_dataset()
+
+        X = data["X"]
+        y = data["y"]
+        sids = data["seizure_ids"]
+        tto = data["time_to_onset_sec"]
+        tl = data["timeline_sec"]
+        ch_names = data["channel_names"]
+        unique_sz = sorted(set(s for s in sids if s != "interictal"))
+        subj_info = data["metadata"].get("subject_info", {})
+
+        X_full = extractor.extract_dataset_features(X)
+        X_bp = BiomarkerExtractor.select_band_power_features(X_full, n_channels=len(ch_names))
+
+        # Check minimum interictal distance across actually loaded interictal files
+        used_ii_files = sorted(set(fn for fn, s in zip(data["file_names"], sids) if s == "interictal"))
+        dists = [
+            data["metadata"]["records"][fn]["min_dist_to_seizure_hours"]
+            for fn in used_ii_files
+            if data["metadata"]["records"][fn].get("min_dist_to_seizure_hours") is not None
+        ]
+        min_ii_dist = min(dists) if dists else None
+
+        p_stat = {
+            "patient_id": pid,
+            "gender": subj_info.get("gender", "unknown"),
+            "age_years": subj_info.get("age_years"),
+            "n_channels": len(ch_names),
+            "channels": ch_names,
+            "n_seizures": len(unique_sz),
+            "seizure_ids": unique_sz,
+            "total_windows": int(len(y)),
+            "preictal_windows": int(np.sum(y == 1)),
+            "interictal_windows": int(np.sum(y == 0)),
+            "interictal_hours": float(data["interictal_hours"]),
+            "interictal_files_used": used_ii_files,
+            "min_interictal_dist_hours": float(min_ii_dist) if min_ii_dist is not None else None,
+        }
+        patient_stats.append(p_stat)
+
+        # Diagnostic figures for chb01 (representative waveform + real trajectory)
+        if pid == "chb01":
+            ii_idx = int(np.where(y == 0)[0][len(np.where(y == 0)[0]) // 3])
+            pre_indices = np.where((y == 1) & (tto >= -16 * 60) & (tto <= -14 * 60))[0]
+            pre_idx = int(pre_indices[0]) if len(pre_indices) else int(np.where(y == 1)[0][0])
+            plot_eeg_signals_comparison(
+                interictal_window=X[ii_idx],
+                preictal_window=X[pre_idx],
+                channels=ch_names,
+                sfreq=data["sfreq"],
+                patient_id=pid,
+                preictal_tto_min=float(-tto[pre_idx] / 60.0),
+                output_path=FIGURES_DIR / f"{pid}_eeg_waveform_comparison.png",
+            )
+            traj = compute_real_biomarker_trajectory(X_full, y, tto, n_channels=len(ch_names))
+            plot_biomarker_trajectories(
+                bin_centers_min=traj["bin_centers_min"],
+                stats_dict=traj["stats_dict"],
+                sph_min=default_config.sph_min,
+                patient_id=pid,
+                n_seizures=len(unique_sz),
+                output_path=FIGURES_DIR / f"{pid}_biomarker_trajectory.png",
+            )
+
+        # Run leak-free multi-seed LOSO baseline (90d relative band powers)
+        logger.info(f"Running 3-seed LOSO Baseline (BandPower LogReg, {X_bp.shape[1]}d) for {pid}...")
+        base_res = run_loso_multiseed(
+            X=X_bp,
+            y=y,
+            seizure_ids=sids,
+            model_factory_fn=lambda seed: (lambda s=seed: LogisticRegressionBaseline(C=1.0, random_state=s)),
+            seeds=default_config.random_seeds,
+            config=default_config,
+            time_to_onset_sec=tto,
+            timeline_sec=tl,
+            window_start_sec=data["window_start_sec"],
+            file_names=data["file_names"],
+            verbose=False,
+        )
+        agg = base_res["aggregated"]
+        sens = agg["pooled_seizure_sensitivity_seed_mean"]
+        fpr_h = agg["pooled_fpr_per_hour_seed_mean"]
+        chance_eval = chance_pred.evaluate_significance(
+            observed_sensitivity=sens,
+            observed_fpr_per_hour=fpr_h,
+            n_seizures=len(unique_sz),
+        )
+        operating_points[f"Baseline ({pid})"] = {"sens": sens, "fpr_h": fpr_h}
+
+        p_summary = {
+            "patient": pid,
+            "checkpoint": 1,
+            "dataset_summary": p_stat,
+            "baseline_model": "LogisticRegressionBaseline (L2, C=1.0, 90d relative band power)",
+            "baseline_metrics": agg,
+            "poisson_chance_benchmark": chance_eval,
+        }
+        per_patient_results[pid] = p_summary
+
+        out_p = TABLES_DIR / f"{pid}_checkpoint1_summary.json"
+        with open(out_p, 'w', encoding='utf-8') as f:
+            json.dump(p_summary, f, indent=2, default=_np_encoder)
+
+        logger.info(
+            f"  [{pid}] Baseline BP-LogReg: AUC={agg['pooled_roc_auc_seed_mean']:.4f} "
+            f"± {agg['pooled_roc_auc_seed_std']:.4f} | "
+            f"PR={agg['pooled_pr_auc_seed_mean']:.4f} | "
+            f"Sens={sens*100:.1f}% ({int(round(sens*len(unique_sz)))}/{len(unique_sz)}) | "
+            f"FPR/h={fpr_h:.3f} | Chance={chance_eval['p_chance']*100:.1f}% "
+            f"(p={chance_eval['p_value']:.4f})"
+        )
+
+    # Cohort overview figure
+    plot_dataset_overview(patient_stats, output_path=FIGURES_DIR / "multi_patient_dataset_overview.png")
+    plot_random_predictor_comparison(
+        model_points=operating_points,
+        sop_min=default_config.sop_min,
+        title_suffix=" — Band-Power Baseline per Patient",
+        output_path=FIGURES_DIR / "cp1_baseline_vs_poisson.png",
+    )
+
+    # Overall summary
+    multi_summary = {
+        "checkpoint": "Checkpoint 1: Leak-Free Multi-Patient Data & Band-Power Baseline",
+        "dataset": "CHB-MIT Scalp EEG Database (PhysioNet, DOI: 10.13026/C2K01R, ODC-By v1.0)",
+        "protocol": {
+            "sfreq_hz": default_config.target_sfreq,
+            "bandpass_hz": [default_config.l_freq, default_config.h_freq],
+            "butter_order": default_config.butter_order,
+            "notch_hz": default_config.notch_freq,
+            "notch_q": default_config.notch_q,
+            "window_length_sec": default_config.window_length_sec,
+            "preictal_overlap": default_config.window_overlap,
+            "interictal_overlap": default_config.interictal_overlap,
+            "sph_min": default_config.sph_min,
+            "sop_min": default_config.sop_min,
+            "interictal_sep_hours": default_config.interictal_lead_hours,
+            "alarm_k_consecutive": default_config.alarm_k_consecutive,
+            "refractory_min": default_config.refractory_min,
+            "seeds": default_config.random_seeds,
+            "per_file_zscore": False,
+        },
+        "patients": per_patient_results,
+        "cohort_mean_auc": float(np.mean([
+            r["baseline_metrics"]["pooled_roc_auc_seed_mean"] for r in per_patient_results.values()
+        ])),
+        "cohort_mean_sensitivity": float(np.mean([
+            r["baseline_metrics"]["pooled_seizure_sensitivity_seed_mean"] for r in per_patient_results.values()
+        ])),
+        "cohort_mean_fpr_h": float(np.mean([
+            r["baseline_metrics"]["pooled_fpr_per_hour_seed_mean"] for r in per_patient_results.values()
+        ])),
+    }
+    out_all = TABLES_DIR / "multi_patient_checkpoint1_summary.json"
+    with open(out_all, 'w', encoding='utf-8') as f:
+        json.dump(multi_summary, f, indent=2, default=_np_encoder)
+    logger.info(f"\nSaved Checkpoint 1 summary -> {out_all}")
+    return multi_summary
 
 
 if __name__ == "__main__":
-    patient = sys.argv[1] if len(sys.argv) > 1 else "chb01"
-    run_checkpoint1(patient_id=patient)
+    pats = sys.argv[1:] if len(sys.argv) > 1 else default_config.target_patients
+    run_checkpoint1(pats)

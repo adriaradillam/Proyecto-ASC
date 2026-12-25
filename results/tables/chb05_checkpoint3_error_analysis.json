@@ -1,0 +1,278 @@
+{
+  "patient": "chb05",
+  "model": "SVM (RBF)",
+  "full_pooled_auc": 0.7987892482460018,
+  "per_seizure_breakdown": [
+    {
+      "patient_id": "chb05",
+      "seizure_id": "chb05_06_s0",
+      "n_preictal_windows": 359,
+      "predicted": true,
+      "lead_time_sec": 2080.0,
+      "lead_time_min": 34.666666666666664,
+      "n_positive_windows": 230,
+      "frac_positive_windows": 0.6406685236768802,
+      "peak_preictal_prob": 0.9999999999895244,
+      "mean_preictal_prob": 0.810357840828821,
+      "min_window_tto_min": 34.833333333333336,
+      "max_window_tto_min": 5.0
+    },
+    {
+      "patient_id": "chb05",
+      "seizure_id": "chb05_13_s0",
+      "n_preictal_windows": 359,
+      "predicted": true,
+      "lead_time_sec": 2080.0,
+      "lead_time_min": 34.666666666666664,
+      "n_positive_windows": 171,
+      "frac_positive_windows": 0.4763231197771588,
+      "peak_preictal_prob": 0.9999909766172266,
+      "mean_preictal_prob": 0.4171580118047758,
+      "min_window_tto_min": 34.833333333333336,
+      "max_window_tto_min": 5.0
+    },
+    {
+      "patient_id": "chb05",
+      "seizure_id": "chb05_16_s0",
+      "n_preictal_windows": 359,
+      "predicted": true,
+      "lead_time_sec": 2005.0,
+      "lead_time_min": 33.416666666666664,
+      "n_positive_windows": 158,
+      "frac_positive_windows": 0.4401114206128134,
+      "peak_preictal_prob": 0.9999998591990399,
+      "mean_preictal_prob": 0.6991210054253361,
+      "min_window_tto_min": 34.833333333333336,
+      "max_window_tto_min": 5.0
+    },
+    {
+      "patient_id": "chb05",
+      "seizure_id": "chb05_17_s0",
+      "n_preictal_windows": 359,
+      "predicted": true,
+      "lead_time_sec": 2080.0,
+      "lead_time_min": 34.666666666666664,
+      "n_positive_windows": 286,
+      "frac_positive_windows": 0.7966573816155988,
+      "peak_preictal_prob": 0.9999999943376227,
+      "mean_preictal_prob": 0.783998850374729,
+      "min_window_tto_min": 34.833333333333336,
+      "max_window_tto_min": 5.0
+    },
+    {
+      "patient_id": "chb05",
+      "seizure_id": "chb05_22_s0",
+      "n_preictal_windows": 359,
+      "predicted": false,
+      "lead_time_sec": 0.0,
+      "lead_time_min": 0.0,
+      "n_positive_windows": 1,
+      "frac_positive_windows": 0.002785515320334262,
+      "peak_preictal_prob": 0.9555691633989559,
+      "mean_preictal_prob": 0.3563859344915185,
+      "min_window_tto_min": 34.833333333333336,
+      "max_window_tto_min": 5.0
+    }
+  ],
+  "lead_time_analysis": {
+    "n_predicted": 4,
+    "n_total": 5,
+    "sensitivity": 0.8,
+    "lead_times_min": [
+      34.666666666666664,
+      34.666666666666664,
+      33.416666666666664,
+      34.666666666666664
+    ],
+    "mean_lead_time_min": 34.354166666666664,
+    "median_lead_time_min": 34.666666666666664,
+    "std_lead_time_min": 0.5412658773652742,
+    "min_lead_time_min": 33.416666666666664,
+    "max_lead_time_min": 34.666666666666664,
+    "frac_above_sph": 1.0
+  },
+  "false_alarm_clustering": {
+    "n_false_alarm_events": 6,
+    "n_false_positive_windows": 384,
+    "total_interictal_hours": 6.002777777777778,
+    "fpr_per_hour": 0.9995372512725589,
+    "iai_mean_sec": 23100.0,
+    "iai_std_sec": 36941.24822471488,
+    "iai_cv": 1.599188234836142,
+    "fano_factor": 1.512820512820512,
+    "iai_values_sec": [
+      1830.0,
+      96785.0,
+      1970.0,
+      9121.0,
+      5794.0
+    ],
+    "interpretation": "Clustered (Fano > 1.3, CV > 1.2 \u2014 bursty false alarms)"
+  },
+  "ablation_study": {
+    "all_features": {
+      "pooled_auc": 0.7850435486511327,
+      "fold_auc_mean": 0.8499209373851133,
+      "fold_auc_std": 0.11599800022803544,
+      "delta_auc": 0.0
+    },
+    "band_power_only": {
+      "pooled_auc": 0.785899053749747,
+      "fold_auc_mean": 0.8557374711971617,
+      "fold_auc_std": 0.10788870990283915,
+      "delta_auc": 0.0008555050986143176
+    },
+    "complexity_only": {
+      "pooled_auc": 0.7754602674146268,
+      "fold_auc_mean": 0.8376175880120151,
+      "fold_auc_std": 0.12089911873817312,
+      "delta_auc": -0.00958328123650587
+    },
+    "ablate_delta": {
+      "pooled_auc": 0.76884979227867,
+      "fold_auc_mean": 0.8381885310915784,
+      "fold_auc_std": 0.11398159141329682,
+      "delta_auc": -0.016193756372462675
+    },
+    "ablate_theta": {
+      "pooled_auc": 0.776140340474788,
+      "fold_auc_mean": 0.8441779176730237,
+      "fold_auc_std": 0.10878101892105399,
+      "delta_auc": -0.008903208176344712
+    },
+    "ablate_alpha": {
+      "pooled_auc": 0.7860824775489529,
+      "fold_auc_mean": 0.8496829990166948,
+      "fold_auc_std": 0.12087475908770261,
+      "delta_auc": 0.0010389288978202016
+    },
+    "ablate_beta": {
+      "pooled_auc": 0.7847764691627599,
+      "fold_auc_mean": 0.8535759180990354,
+      "fold_auc_std": 0.11829861206471527,
+      "delta_auc": -0.00026707948837279005
+    },
+    "ablate_gamma": {
+      "pooled_auc": 0.7825193123476571,
+      "fold_auc_mean": 0.8562381494681169,
+      "fold_auc_std": 0.11128572816550245,
+      "delta_auc": -0.0025242363034755355
+    },
+    "ablate_band_power": {
+      "pooled_auc": 0.7754606541127277,
+      "fold_auc_mean": 0.8376201671928672,
+      "fold_auc_std": 0.12090154002980977,
+      "delta_auc": -0.009582894538404996
+    },
+    "ablate_slow_fast": {
+      "pooled_auc": 0.7828846131536648,
+      "fold_auc_mean": 0.8554572831063773,
+      "fold_auc_std": 0.11229698268695085,
+      "delta_auc": -0.0021589354974679287
+    },
+    "ablate_entropy": {
+      "pooled_auc": 0.7784355226031484,
+      "fold_auc_mean": 0.8485259981429898,
+      "fold_auc_std": 0.11306918149353225,
+      "delta_auc": -0.006608026047984272
+    },
+    "ablate_hjorth": {
+      "pooled_auc": 0.7853990531052503,
+      "fold_auc_mean": 0.8507596208806669,
+      "fold_auc_std": 0.11503290177438442,
+      "delta_auc": 0.00035550445411758336
+    }
+  },
+  "channel_importance": {
+    "FP1-F7": {
+      "pooled_auc": 0.7293929226513568,
+      "auc_mean": 0.7659476127864469,
+      "auc_std": 0.10111002207513106
+    },
+    "F7-T7": {
+      "pooled_auc": 0.7782992759722557,
+      "auc_mean": 0.8062356134721635,
+      "auc_std": 0.08824326234230702
+    },
+    "T7-P7": {
+      "pooled_auc": 0.6572331235281303,
+      "auc_mean": 0.6945946921530239,
+      "auc_std": 0.10621006322614636
+    },
+    "P7-O1": {
+      "pooled_auc": 0.769042496832298,
+      "auc_mean": 0.821865745774015,
+      "auc_std": 0.0999227886158423
+    },
+    "FP1-F3": {
+      "pooled_auc": 0.7050355826702535,
+      "auc_mean": 0.7384216014795086,
+      "auc_std": 0.12006804448431431
+    },
+    "F3-C3": {
+      "pooled_auc": 0.7599940190693723,
+      "auc_mean": 0.8153186187789622,
+      "auc_std": 0.09410747478190395
+    },
+    "C3-P3": {
+      "pooled_auc": 0.7083044706167448,
+      "auc_mean": 0.7369096639226089,
+      "auc_std": 0.10773790708881768
+    },
+    "P3-O1": {
+      "pooled_auc": 0.8053821930680498,
+      "auc_mean": 0.8358319520122258,
+      "auc_std": 0.08297948383358637
+    },
+    "FP2-F4": {
+      "pooled_auc": 0.5812656371044562,
+      "auc_mean": 0.6006063472509029,
+      "auc_std": 0.11526593785419333
+    },
+    "F4-C4": {
+      "pooled_auc": 0.6886141900157128,
+      "auc_mean": 0.7230736095236938,
+      "auc_std": 0.1330813767919148
+    },
+    "C4-P4": {
+      "pooled_auc": 0.5886710346365489,
+      "auc_mean": 0.6037823314913336,
+      "auc_std": 0.08794624413566282
+    },
+    "P4-O2": {
+      "pooled_auc": 0.5516735649311226,
+      "auc_mean": 0.5347633670068326,
+      "auc_std": 0.10533141605265281
+    },
+    "FP2-F8": {
+      "pooled_auc": 0.6614949232984317,
+      "auc_mean": 0.6799961145504161,
+      "auc_std": 0.12267035466929117
+    },
+    "F8-T8": {
+      "pooled_auc": 0.6500633540388683,
+      "auc_mean": 0.6787117897037195,
+      "auc_std": 0.10294918578145319
+    },
+    "T8-P8": {
+      "pooled_auc": 0.5200893530411872,
+      "auc_mean": 0.5145064031589665,
+      "auc_std": 0.141771385500061
+    },
+    "P8-O2": {
+      "pooled_auc": 0.5616306543318565,
+      "auc_mean": 0.5659053034987036,
+      "auc_std": 0.12003190964744949
+    },
+    "FZ-CZ": {
+      "pooled_auc": 0.7241897708040355,
+      "auc_mean": 0.7841914589681513,
+      "auc_std": 0.07076232418249555
+    },
+    "CZ-PZ": {
+      "pooled_auc": 0.6248976861274634,
+      "auc_mean": 0.6934531514730875,
+      "auc_std": 0.11927415548028188
+    }
+  }
+}
