@@ -85,7 +85,8 @@ Proyecto-ASC/
 │   ├── tables/                           # Per-patient & cohort JSON summaries
 │   └── figures/                          # 300-dpi PNG figures
 ├── report/
-│   ├── main.tex                          # Official ASC report template (12pt, A4, chapters + 4 appendices)
+│   ├── main.tex                          # Official ASC report (English, 12pt, A4, compact 12-20p)
+│   ├── main_es.tex                       # Official ASC report (Spanish, 12pt, A4, compact 12-20p)
 │   ├── refs.bib                          # 14 verified peer-reviewed references with DOIs
 │   └── figures/                          # Synchronised report figure assets
 └── presentation/
