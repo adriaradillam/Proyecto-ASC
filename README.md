@@ -1,146 +1,127 @@
-# Patient-Specific Scalp EEG Seizure Prediction via Leave-One-Seizure-Out Cross-Validation
+# Leak-Free Patient-Specific Scalp EEG Seizure Prediction (CHB-MIT)
 
-**Course:** Applications of Soft Computing (ASC), 2026–2027  
-**Track:** Track A — EEG Seizure Prediction (Research Route: Read, Reproduce, Extend)  
-**Status:** **Complete Project (Checkpoints 1, 2, 3, Academic Report & Defense)**  
+**Course:** Applications of Soft Computing (ASC) — Machine Learning Block  
+**Track:** Track A — EEG Seizure Prediction (Read, Reproduce, Extend)  
+**Lecturer:** Prof. James Brian Romaine  
+**Dataset:** [CHB-MIT Scalp EEG Database v1.0.0](https://physionet.org/content/chbmit/1.0.0/) (DOI: `10.13026/C2K01R`, License: **ODC-By v1.0**)
 
-> *"An honest negative result with solid analysis beats a leaky success."*  
-> — ASC Final Project Specification
-
----
-
-## 1. Project Overview & Clinical Objectives
-
-Epilepsy affects over 50 million individuals globally, with approximately 30% exhibiting pharmacoresistance to conventional anti-seizure medications. Anticipating seizures prior to clinical onset has the potential to transform patient autonomy and enable closed-loop responsive neurostimulation (RNS). 
-
-This repository contains the complete research project for Track A:
-1. **Checkpoint 1 (Week 1):** Zero-leakage data pipeline on CHB-MIT (patient `chb01`), domain neurophysiological biomarkers, and L2 Logistic Regression baseline benchmarked against an analytical Poisson random predictor.
-2. **Checkpoint 2 (Week 3):** Non-linear classical models (Random Forest, SVM, MLP) on 170 biomarkers vs. end-to-end raw EEG representation learning via **EEGNet** (compact CNN). Paired bootstrap hypothesis testing on $\Delta\text{AUC}$ ($B=1{,}000$ resamples).
-3. **Checkpoint 3 (Week 5):** In-depth clinical error audit: per-seizure hit/miss with lead times, lead-time distribution vs. Seizure Prediction Horizon ($SPH = 5\text{ min}$), false alarm temporal clustering (IAI, Fano factor), biomarker ablation study ($\Delta\text{AUC}$), and spatial channel importance heatmap.
-4. **Week 6 Deliverables:** IEEE-style academic LaTeX report (`report/main.tex`), BibTeX references (`report/references.bib`), LaTeX Beamer defense slides (`presentation/presentation.tex`), and a timed 5-minute video presentation script (`presentation/video_script.md`).
+> *"An honest negative result with solid analysis beats a leaky success."*
 
 ---
 
-## 2. Rigorous Scientific Validation Protocol
+## 1. Cohort & Leak-Free Protocol
 
-To eliminate data leakage, autocorrelation bias, and over-optimistic claims, this work strictly adheres to guidelines from:
-- **Kuhlmann et al. (2018)**, *Nature Reviews Neurology* ([DOI: 10.1038/s41582-018-0055-2](https://doi.org/10.1038/s41582-018-0055-2))
-- **Ren et al. (2022)**, *Frontiers in Neurology* ([DOI: 10.3389/fneur.2022.1016224](https://doi.org/10.3389/fneur.2022.1016224))
-- **Alvarado-Rojas et al. (2014)**, *Scientific Reports* ([DOI: 10.1038/srep04545](https://doi.org/10.1038/srep04545))
-- **Jiang et al. (2023)**, *Frontiers in Neuroscience* ([DOI: 10.3389/fnins.2023.1191683](https://doi.org/10.3389/fnins.2023.1191683))
-- **Ibrahim et al. (2023)**, *Frontiers in Signal Processing* ([DOI: 10.3389/frsip.2023.1175305](https://doi.org/10.3389/frsip.2023.1175305))
-- **Lawhern et al. (2018)**, *Journal of Neural Engineering* ([DOI: 10.1088/1741-2552/aace8c](https://doi.org/10.1088/1741-2552/aace8c))
+Three diverse paediatric CHB-MIT patients were evaluated across **18 valid seizures** and **18.01 hours** of strictly separated interictal EEG (≥ 4.0 h before and after every seizure):
 
-### Protocol Parameters:
-- **Seizure Prediction Horizon (SPH = 5 min):** Minimum intervention buffer before onset ($[t_{\text{onset}} - 5\text{ min}, t_{\text{onset}}]$). Excluded from preictal training to guarantee actionable alarms.
-- **Seizure Occurrence Period (SOP = 30 min):** Window during which an alarm is considered valid ($[t_{\text{onset}} - 35\text{ min}, t_{\text{onset}} - 5\text{ min}]$).
-- **Preictal State ($y=1$):** Windows within the SOP.
-- **Interictal State ($y=0$):** Baseline recordings separated by $\ge 4\text{ hours}$ from any seizure onset.
-- **Leave-One-Seizure-Out (LOSO) CV:** In each fold $k$, all windows belonging to seizure $k$ are withheld for out-of-sample testing. Zero temporal leakage.
+| Patient | Sex | Age (y) | Channels | Valid / Total Seizures | Preictal Windows | Interictal Windows | Interictal Hours | Min. Dist. to Seizure (h) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `chb01` | F | 11.0 | 18 | 6 / 7\* | 1,810 | 2,160 | 6.00 | 4.29 |
+| `chb05` | F | 7.0 | 18 | 5 / 5 | 1,795 | 2,161 | 6.00 | 4.14 |
+| `chb10` | M | 3.0 | 18 | 7 / 7 | 2,369 | 2,162 | 6.01 | 5.92 |
 
----
+\*`chb01_21_s0` (onset at 327 s, no contiguous predecessor file) yielded only 4 preictal windows before the 5-min SPH and was excluded (`min_preictal_windows = 12`).
 
-## 3. Evaluated Representations & Models
-
-1. **Representation 1 (170 Handcrafted Biomarkers):**
-   - Relative band powers via Welch PSD ($\delta, \theta, \alpha, \beta, \gamma$).
-   - Slow-to-fast spectral power ratio: $(\delta + \theta) / (\alpha + \beta)$.
-   - Normalized spectral entropy (Shannon).
-   - Hjorth parameters (Activity, Mobility, Complexity).
-   - Models: L2 Logistic Regression (Baseline), Random Forest ($n=300$), SVM (RBF + Platt calibration), Multilayer Perceptron ($170 \to 128 \to 64 \to 1$).
-2. **Representation 2 (End-to-End Raw EEG Tensors):**
-   - **EEGNet** (Lawhern et al., 2018): Temporal conv $(1, 64)$ + Depthwise spatial conv across channels ($D=2 \to 16$ filters) + Separable conv + ELU + Average pooling + Dropout ($p=0.5$).
+**Zero-leakage guarantees:**
+- Exact 18 bipolar channel alignment (`T8-P8-0 -> T8-P8`, dropping duplicate `T8-P8-1`).
+- Zero-phase IIR notch (60 Hz, Q = 30) + 4th-order Butterworth bandpass (0.5–45 Hz, SOS) + 1:2 polyphase resampling to **128 Hz**; **10 s windows** (1,280 samples; 5 s step preictal, 10 s step interictal).
+- **No per-file z-score** (prevents future ictal variance leakage); scaling/normalisation is fitted **exclusively on training data inside every LOSO fold**.
+- **3-way disjoint LOSO** per patient (`test = seizure k`, `val = seizure (k+1) mod K`, `train = remaining K-2`), verified with explicit assertions.
+- **3 independent seeds:** `[42, 123, 999]` (`torch`, `numpy`, `random`, `cudnn.deterministic=True`, seeded `DataLoader` generators).
+- **Horizons:** `SPH = 5 min`, `SOP = 30 min`.
+- **Symmetric decision layer:** `k = 3` consecutive positive windows required for both preictal HITs and interictal false alarms, 30-min refractory period (`= SOP`), threshold tuned **exclusively on the validation fold**.
 
 ---
 
-## 4. Summary of Experimental Results (Patient `chb01`)
+## 2. Summary of Real Results (Cohort Pooled, 3 Seeds)
 
-Evaluated across 3 folds under strict Leave-One-Seizure-Out (LOSO) Cross-Validation:
+| Model | Representation | Params | Pooled ROC-AUC | Pooled PR-AUC | Seizure Sens. (%) | FPR/h | Poisson Chance (p) | Block-Bootstrap ΔAUC [95% CI] (two-sided p) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Baseline (BandPower LogReg)** | Band power (90d) | 91 | 0.7357 | 0.6580 | **100.0 ± 0.0** | 1.111 ± 0.207 | 42.6% (<0.0001) | Reference |
+| **LogReg (Complexity Biomarkers)** | Entropy+Hjorth+ratio (90d) | 91 | 0.7168 | 0.6539 | 95.2 ± 6.7 | 1.110 ± 0.314 | 42.6% (<0.0001) | -0.0190 [-0.0720, +0.0367] (0.514) |
+| **LogReg (Full Biomarkers)** | Full biomarkers (180d) | 181 | 0.7211 | 0.6499 | 95.2 ± 6.7 | 1.055 ± 0.283 | 41.0% (<0.0001) | -0.0147 [-0.0544, +0.0248] (0.496) |
+| **Random Forest** | Full biomarkers (180d) | 300 trees | 0.7560 | **0.6781** | 87.0 ± 9.2 | 1.111 ± 0.078 | 42.6% (0.0001) | +0.0202 [-0.0241, +0.0641] (0.350) |
+| **SVM (RBF)** | Full biomarkers (180d) | SVs | **0.7596** | 0.6752 | 93.3 ± 9.4 | 1.055 ± 0.342 | 41.0% (<0.0001) | +0.0239 [-0.0201, +0.0707] (0.268) |
+| **PyTorch MLP (ANN)** | Full biomarkers (180d) | 31,873 | 0.7504 | 0.6770 | 86.7 ± 5.9 | 1.018 ± 0.183 | 39.9% (<0.0001) | +0.0147 [-0.0250, +0.0570] (0.456) |
+| **EEGNet (Raw EEG)** | Raw EEG (1×18×1280) | 2,033 | 0.7018 | 0.6578 | 84.6 ± 9.5 | **0.814 ± 0.172** | 33.4% (<0.0001) | -0.0340 [-0.1147, +0.0431] (0.406) |
 
-| Model Architecture | Representation | AUC-ROC | Sensitivity | FPR/h | Paired $\Delta\text{AUC}$ [95% CI] | Stat. Sig. |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Baseline (Logistic Regression)** | Handcrafted Biomarkers (170d) | **0.9966 ± 0.005** | **100.0%** | **0.000** | --- | Reference |
-| **Random Forest** | Handcrafted Biomarkers (170d) | 0.9919 ± 0.012 | 100.0% | 2.000 | $-0.0104$ [$-0.0150$, $-0.0062$] | No ($p=1.00$) |
-| **Support Vector Machine (RBF)** | Handcrafted Biomarkers (170d) | 0.9979 ± 0.003 | 100.0% | 4.000 | $-0.0028$ [$-0.0053$, $-0.0007$] | No ($p=0.99$) |
-| **Multilayer Perceptron (ANN)** | Handcrafted Biomarkers (170d) | 0.9933 ± 0.009 | 100.0% | 4.000 | $-0.0075$ [$-0.0111$, $-0.0045$] | No ($p=1.00$) |
-| **EEGNet (Deep CNN)** | Raw EEG Tensor ($17 \times 7680$) | 0.9761 ± 0.033 | 100.0% | 2.000 | $-0.0079$ [$-0.0118$, $-0.0044$] | No ($p=1.00$) |
-
-### Key Findings:
-- **Baseline Optimality:** Paired bootstrap tests ($B=1{,}000$) demonstrate that non-linear and deep models do not offer statistically significant improvements over the linear biomarker baseline. High-quality neurophysiological features linearize the preictal manifold, making complex architectures prone to slight out-of-fold overfitting.
-- **Clinical Lead Time:** 100% of seizures are predicted with a lead time of **30.0 minutes** ($\ge SPH = 5\text{ min}$).
-- **Spatial Topography:** Right frontal-central channels ($F4\text{-}C4$, AUC $=0.9980$) and parietal-occipital channels ($P8\text{-}O2$, AUC $=0.9961$) carry maximum predictive utility, matching the patient's focal epileptogenic focus.
+### Checkpoint 3 Error Analysis (`SVM (RBF)`)
+- **Seizure outcomes:** 17/18 HIT (94.4%), 1 MISS (`chb05`).
+- **Lead time:** Mean **27.8 ± 8.4 min** (median 33.4 min, range 11.1–34.7 min; 100% ≥ 5-min SPH).
+- **False-alarm clustering:** `chb01` n=4 (`<5`, insufficient); `chb05` n=6 (`CV=1.60`, `Fano=1.51`, **clustered**); `chb10` n=9 (`CV=1.65`, `Fano=1.40`, **clustered**).
+- **Biomarker ablation (RF):** Largest drops when removing `gamma` (`-0.0153`) and `theta` (`-0.0110`); `band_power_only` (`+0.0115`) slightly outperformed full 180d.
+- **Top single channels (18 exact):** `FZ-CZ` (`0.7885`), `P7-O1` (`0.7293`), `F4-C4` (`0.7181`), `C3-P3` (`0.7099`), `F3-C3` (`0.7080`).
 
 ---
 
-## 5. Repository Structure
+## 3. Repository Structure
 
 ```
-proyecto-asc/
-├── README.md                                      # Comprehensive project documentation
-├── requirements.txt                               # Environment dependencies (MNE, PyTorch, Scipy, Sklearn)
-├── checkpoint1_data_and_baseline.py               # Checkpoint 1 execution script (Baseline & Poisson)
-├── checkpoint2_models_and_eegnet.py               # Checkpoint 2 execution script (RF, SVM, MLP, EEGNet)
-├── checkpoint3_error_analysis.py                  # Checkpoint 3 execution script (Error analysis & ablation)
-├── Documentación/
-│   └── Enunciado Proyecto.pdf                     # Course instructions and evaluation rubric
+Proyecto-ASC/
+├── README.md
+├── requirements.txt
+├── checkpoint1_data_and_baseline.py      # Download/verify CHB-MIT, real trajectories, BP-LogReg baseline
+├── checkpoint2_models_and_eegnet.py      # 7 models × 3 patients × 3 seeds + block bootstrap
+├── checkpoint3_error_analysis.py         # Per-seizure audit, lead time, FA clustering, ablation, 18ch
 ├── src/
-│   ├── config.py                                  # Central hyperparameter configuration
+│   ├── config.py                         # Centralised hyperparameters & paths
 │   ├── data/
-│   │   ├── dataset.py                             # EDF loader, filtering, windowing, and LOSO partitioner
-│   │   └── download_chbmit.py                     # PhysioNet data fetcher
-│   ├── features/
-│   │   └── biomarkers.py                          # 170-biomarker feature extractor (Welch PSD, Hjorth)
+│   │   ├── download_chbmit.py            # SUBJECT-INFO + timeline >=4h selector
+│   │   └── dataset.py                    # 18-ch alignment, zero-phase IIR filtering, no per-file z-score
+│   ├── features/biomarkers.py            # Relative band powers (90d) + complexity (90d) = 180d
 │   ├── models/
-│   │   ├── baseline.py                            # Logistic Regression & Poisson random chance predictor
-│   │   ├── classical.py                           # Random Forest, SVM (Platt), and MLP classifiers
-│   │   └── eegnet.py                              # PyTorch EEGNet architecture and LOSO trainer
+│   │   ├── baseline.py                   # L2 LogReg + Poisson random predictor (Schelter 2006)
+│   │   ├── classical.py                  # RF, RBF SVM, and PyTorch MLP (BN+ReLU+Dropout, BCEWithLogits)
+│   │   └── eegnet.py                     # PyTorch EEGNet (eval dummy trace, train-only norm, val_loss ES)
 │   ├── evaluation/
-│   │   ├── metrics.py                             # Standard metrics, sensitivity, FPR/h, bootstrap test
-│   │   ├── loso.py                                # Unified LOSO CV harness and bootstrap comparator
-│   │   └── error_analysis.py                      # Per-seizure breakdown, IAI clustering, feature ablation
-│   └── visualization/
-│       ├── plots.py                               # Diagnostic waveform and trajectory plots
-│       ├── plots_cp2.py                           # ROC/PR, comparison bars, forest plot, learning curves
-│       └── plots_cp3.py                           # Lead time histogram, ablation bars, channel heatmap
+│   │   ├── metrics.py                    # Symmetric k=3 / 30m refractory, val tuning, block bootstrap
+│   │   ├── loso.py                       # 3-way disjoint LOSO & multi-seed runner
+│   │   └── error_analysis.py             # Real time-to-onset audit, n>=5 FA gate, column-drop ablation
+│   └── visualization/                    # Honest, dynamic plots (plots.py, plots_cp2.py, plots_cp3.py)
 ├── notebooks/
-│   ├── 01_checkpoint1_data_and_baseline.ipynb     # Interactive notebook for Checkpoint 1
-│   ├── 02_checkpoint2_models_and_eegnet.ipynb     # Interactive notebook for Checkpoint 2
-│   └── 03_checkpoint3_error_analysis.ipynb        # Interactive notebook for Checkpoint 3
+│   ├── 01_checkpoint1_data_and_baseline.ipynb   # Executed with real outputs
+│   ├── 02_checkpoint2_models_and_eegnet.ipynb   # Executed with real outputs
+│   └── 03_checkpoint3_error_analysis.ipynb      # Executed with real outputs
 ├── results/
-│   ├── figures/                                   # 13 publication-quality PNG figures
-│   └── tables/                                    # JSON summary tables for CP1, CP2, and CP3
+│   ├── tables/                           # Per-patient & cohort JSON summaries
+│   └── figures/                          # 300-dpi PNG figures
 ├── report/
-│   ├── main.tex                                   # IEEE-style scientific paper report
-│   ├── references.bib                             # BibTeX file with DOIs for all cited literature
-│   └── figures/                                   # Embedded figure assets for Overleaf
+│   ├── main.tex                          # Official ASC report template (12pt, A4, chapters + 4 appendices)
+│   ├── refs.bib                          # 14 verified peer-reviewed references with DOIs
+│   └── figures/                          # Synchronised report figure assets
 └── presentation/
-    ├── presentation.tex                           # 10-slide LaTeX Beamer presentation
-    └── video_script.md                            # Timed 5-minute video presentation script with Q&A
+    ├── presentation.tex                  # Concise 5-slide Beamer deck
+    └── video_script.md                   # <= 1-minute script + oral defence Q&A appendix
 ```
 
 ---
 
-## 6. Execution & Reproduction
+## 4. Reproduction
 
 ```bash
-# 1. Run Checkpoint 1 (Baseline & Data Pipeline)
-python checkpoint1_data_and_baseline.py
-
-# 2. Run Checkpoint 2 (Classical Models, EEGNet, and Bootstrap Comparison)
-python checkpoint2_models_and_eegnet.py
-
-# 3. Run Checkpoint 3 (Error Analysis, Lead-Time Dynamics & Ablation)
-python checkpoint3_error_analysis.py
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe checkpoint1_data_and_baseline.py
+.venv\Scripts\python.exe checkpoint2_models_and_eegnet.py
+.venv\Scripts\python.exe checkpoint3_error_analysis.py
 ```
+
+Compile the report with: `cd report && pdflatex main && bibtex main && pdflatex main && pdflatex main`.
 
 ---
 
-## 7. Verifiable Peer-Reviewed Citations
+## 5. Verified References
 
-1. **Kuhlmann, L., et al. (2018).** *Seizure prediction — ready for a new era.* Nature Reviews Neurology, 14(10), 618–630. DOI: `10.1038/s41582-018-0055-2`
-2. **Ren, Z., et al. (2022).** *Preictal state identification and seizure prediction in temporal lobe epilepsy.* Frontiers in Neurology, 13, 1016224. DOI: `10.3389/fneur.2022.1016224`
-3. **Alvarado-Rojas, C., et al. (2014).** *Slow modulation of high-frequency brain activity provides a biomarker for seizure prediction.* Scientific Reports, 4, 4545. DOI: `10.1038/srep04545`
-4. **Jiang, Y., et al. (2023).** *A phase-amplitude coupling biomarker pipeline in scalp electroencephalography for robust seizure prediction.* Frontiers in Neuroscience, 17, 1191683. DOI: `10.3389/fnins.2023.1191683`
-5. **Ibrahim, T., et al. (2023).** *Patient-wise evaluation protocols and temporal alarm clustering in scalp EEG seizure prediction.* Frontiers in Signal Processing, 3, 1175305. DOI: `10.3389/frsip.2023.1175305`
-6. **Lawhern, V. J., et al. (2018).** *EEGNet: a compact convolutional neural network for EEG-based brain–computer interfaces.* Journal of Neural Engineering, 15(5), 056013. DOI: `10.1088/1741-2552/aace8c`
-7. **Goldberger, A. L., et al. (2000).** *PhysioBank, PhysioToolkit, and PhysioNet: Components of a new research resource for complex physiologic signals.* Circulation, 101(23), e215–e220. DOI: `10.1161/01.CIR.101.23.e215`
+1. Kuhlmann, L., et al. (2018). *Seizure prediction — ready for a new era.* Nature Reviews Neurology, 14(10), 618–630. DOI: `10.1038/s41582-018-0055-2`
+2. Mormann, F., et al. (2007). *Seizure prediction: the long and winding road.* Brain, 130(2), 314–333. DOI: `10.1093/brain/awl241`
+3. Schelter, B., et al. (2006). *Testing statistical significance of multivariate time series analysis techniques for epileptic seizure prediction.* Chaos, 16(1), 013108. DOI: `10.1063/1.2137623`
+4. Ren, Z., Han, X., & Wang, B. (2022). *The performance evaluation of the state-of-the-art EEG-based seizure prediction models.* Frontiers in Neurology, 13, 1016224. DOI: `10.3389/fneur.2022.1016224`
+5. Segal, G., et al. (2025). *Personalized preictal EEG pattern characterization: do timing and localization matter?* Frontiers in Neuroscience, 19, 1526963. DOI: `10.3389/fnins.2025.1526963`
+6. Truong, N. D., et al. (2018). *Convolutional neural networks for seizure prediction using intracranial and scalp electroencephalogram.* Neural Networks, 105, 104–111. DOI: `10.1016/j.neunet.2018.04.018`
+7. Lawhern, V. J., et al. (2018). *EEGNet: a compact convolutional neural network for EEG-based brain–computer interfaces.* Journal of Neural Engineering, 15(5), 056013. DOI: `10.1088/1741-2552/aace8c`
+8. Ibrahim, A. K., et al. (2023). *Epileptic seizure prediction based on multiresolution convolutional neural networks.* Frontiers in Signal Processing, 3, 1175305. DOI: `10.3389/frsip.2023.1175305`
+9. Hjorth, B. (1970). *EEG analysis based on time domain properties.* Electroencephalography and Clinical Neurophysiology, 29(3), 306–310. DOI: `10.1016/0013-4694(70)90143-4`
+10. Inouye, T., et al. (1991). *Quantification of EEG irregularity by use of the entropy of the power spectrum.* Electroencephalography and Clinical Neurophysiology, 79(3), 204–210. DOI: `10.1016/0013-4694(91)90138-T`
+11. Shoeb, A., & Guttag, J. (2010). *Application of machine learning to epileptic seizure detection.* ICML 2010, pp. 975–982.
+12. Goldberger, A. L., et al. (2000). *PhysioBank, PhysioToolkit, and PhysioNet.* Circulation, 101(23), e215–e220. DOI: `10.1161/01.CIR.101.23.e215`
+13. Breiman, L. (2001). *Random Forests.* Machine Learning, 45(1), 5–32. DOI: `10.1023/A:1010933404324`
+14. Chang, C.-C., & Lin, C.-J. (2011). *LIBSVM: A library for support vector machines.* ACM TIST, 2(3), 27. DOI: `10.1145/1961189.1961199`
