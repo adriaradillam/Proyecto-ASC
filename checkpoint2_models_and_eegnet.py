@@ -1,10 +1,11 @@
 """
-Checkpoint 2: Multi-Patient, 3-Seed, Leak-Free Model & Representation Benchmark
-===============================================================================
+Checkpoint 2: Multi-Patient, 3-Seed Model & Representation Benchmark
+====================================================================
 Applications of Soft Computing (ASC) — Track A: EEG Seizure Prediction
 
-Evaluates 7 models across 2 representations (+ analytical Poisson chance) under
-identical 3-way disjoint LOSO splits with inner-seizure validation and 3 seeds:
+Evaluates 7 models across 2 representations (plus the analytical Poisson chance
+predictor) under 3-way disjoint LOSO splits with inner-seizure validation and
+3 random seeds:
 
   Representation 1 (Handcrafted Biomarkers, 18 channels):
     1. Baseline (BandPower LogReg)     [90d: delta..gamma relative band powers]
@@ -27,7 +28,7 @@ import logging
 import sys
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any, Dict, List
 
 import numpy as np
 
@@ -340,7 +341,7 @@ def run_checkpoint2(patients: List[str]) -> Dict[str, Any]:
         with open(TABLES_DIR / f"{pid}_checkpoint2_summary.json", 'w', encoding='utf-8') as f:
             json.dump(p_out, f, indent=2)
 
-    # ── Cohort-wide pooled bootstrap & visualizations ──────────────────────
+    # Cohort-wide pooled bootstrap and visualisations
     logger.info("\n==================== COHORT SUMMARY ====================")
     eval_roc_cohort = {}
     cm_preds_cohort = {}

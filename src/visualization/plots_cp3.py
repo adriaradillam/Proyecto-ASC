@@ -1,7 +1,6 @@
 """
-Visualization Suite for Checkpoint 3 — Error Analysis.
+Visualisation helpers for Checkpoint 3 error analysis.
 Applications of Soft Computing (ASC).
-Zero hardcoded metrics; supports MISSes, multiple patients, and exact 18-channel labels.
 """
 
 from pathlib import Path

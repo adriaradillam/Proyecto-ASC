@@ -1,19 +1,19 @@
 """
-Checkpoint 1: Leak-Free Multi-Patient Data Pipeline & Baseline Evaluation
-=========================================================================
+Checkpoint 1: Multi-Patient Data Pipeline & Baseline Evaluation
+===============================================================
 Applications of Soft Computing (ASC) — Track A: EEG Seizure Prediction
 
 1. Downloads (if absent) and verifies CHB-MIT patients (chb01, chb05, chb10)
-   with exact 18-channel alignment and strict >= 4 h interictal separation.
+   with 18-channel alignment and >= 4 h interictal separation.
 2. Applies zero-phase IIR notch (60 Hz, Q=30), 4th-order Butterworth bandpass
-   (0.5-45 Hz), and 128 Hz polyphase resampling (NO per-file z-score leakage).
-3. Generates REAL diagnostic figures (no synthetic curves):
+   (0.5-45 Hz), and 128 Hz polyphase resampling without per-file z-scoring.
+3. Generates diagnostic figures:
      - multi_patient_dataset_overview.png
-     - chb01_eeg_waveform_comparison.png (filtered uV, identical scale)
-     - chb01_biomarker_trajectory.png (real binned mean ± SD vs interictal)
-4. Evaluates the FAIR simple baseline (L2 Logistic Regression on 90d relative
-   band powers only) under leak-free 3-way LOSO across 3 seeds, and benchmarks
-   against the analytical Poisson random predictor (Schelter et al., 2006).
+     - chb01_eeg_waveform_comparison.png
+     - chb01_biomarker_trajectory.png
+4. Evaluates L2 logistic regression on 90d relative band powers under 3-way
+   LOSO across 3 seeds and compares against the Poisson chance predictor
+   (Schelter et al., 2006).
 """
 
 import json
@@ -222,7 +222,7 @@ def run_checkpoint1(patients: List[str]) -> Dict[str, Any]:
                 output_path=FIGURES_DIR / f"{pid}_biomarker_trajectory.png",
             )
 
-        # Run leak-free multi-seed LOSO baseline (90d relative band powers)
+        # Run multi-seed LOSO baseline (90d relative band powers)
         logger.info(f"Running 3-seed LOSO Baseline (BandPower LogReg, {X_bp.shape[1]}d) for {pid}...")
         base_res = run_loso_multiseed(
             X=X_bp,

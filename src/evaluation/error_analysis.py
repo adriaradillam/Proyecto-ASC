@@ -1,13 +1,13 @@
 """
-Checkpoint 3: In-Depth Clinical Error Analysis for EEG Seizure Prediction.
+Clinical Error Analysis for EEG Seizure Prediction (Checkpoint 3).
 Applications of Soft Computing (ASC).
 
 Implements:
-1. Per-seizure HIT/MISS breakdown using REAL `time_to_onset_sec` and symmetric k-consecutive rule.
+1. Per-seizure hit/miss breakdown using `time_to_onset_sec` and k-consecutive rule.
 2. Lead-time distribution relative to SPH (5 min) and SOP+SPH (35 min).
-3. Honest false-alarm temporal clustering on REAL `timeline_sec` (only infers CV/Fano when n >= 5).
-4. Biomarker group comparison & ablation study (all vs band-power-only vs complexity-only vs leave-group-out).
-5. Spatial single-channel importance using EXACT retained 18 bipolar channel names.
+3. False-alarm temporal clustering on `timeline_sec` (CV/Fano reported when n >= 5).
+4. Biomarker group comparison and column-drop ablation study.
+5. Single-channel importance across the 18 bipolar channels.
 """
 
 import logging

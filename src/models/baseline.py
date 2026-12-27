@@ -22,10 +22,7 @@ from sklearn.preprocessing import StandardScaler
 
 
 class LogisticRegressionBaseline:
-    """
-    L2-penalized Logistic Regression with StandardScaler fitted strictly on training data.
-    Provides a fair, well-regularized linear baseline for paired comparisons.
-    """
+    """L2-penalised logistic regression with StandardScaler inside a pipeline."""
 
     def __init__(self, C: float = 1.0, random_state: int = 42):
         self.C = C

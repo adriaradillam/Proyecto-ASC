@@ -2,14 +2,12 @@
 EEGNet: Compact Convolutional Neural Network for Raw Scalp EEG.
 Applications of Soft Computing (ASC), Representation 2.
 
-Faithfully implements EEGNet (Lawhern et al., 2018) adapted for binary seizure
-prediction with strict leak-free course standards:
-  - Dummy flatten-dim trace runs in eval() + torch.no_grad() (never corrupts BatchNorm stats).
-  - Single raw logit output trained with BCEWithLogitsLoss(pos_weight=...).
-  - Per-channel z-score normalization fitted EXCLUSIVELY on X_train inside fit().
-  - Explicit held-out seizure validation set passed from LOSO harness (no random shuffling split).
-  - Records train/val loss and train/val AUC each epoch; early stopping on validation loss.
-  - Safe checkpoint saving/loading with weights_only=True.
+Implements EEGNet (Lawhern et al., 2018) adapted for binary seizure prediction:
+  - Dummy flatten-dim trace runs in eval() + torch.no_grad().
+  - Single raw logit output trained with BCEWithLogitsLoss(pos_weight).
+  - Per-channel z-score normalisation fitted on X_train inside fit().
+  - Held-out seizure validation fold for early stopping on validation loss.
+  - Checkpoints saved/loaded with weights_only=True.
 
 Reference:
     Lawhern, V. J., et al. (2018). EEGNet: a compact convolutional neural network

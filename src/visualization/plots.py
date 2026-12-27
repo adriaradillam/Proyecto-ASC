@@ -1,8 +1,6 @@
 """
-Publication-Quality Visualization Suite for EEG Seizure Prediction (Checkpoint 1 & Shared).
+Visualisation helpers for EEG Seizure Prediction (Checkpoint 1 & shared plots).
 Applications of Soft Computing (ASC).
-
-All plots consume REAL preprocessed data and REAL cross-validated metrics (zero synthetic curves).
 """
 
 from pathlib import Path

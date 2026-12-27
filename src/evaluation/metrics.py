@@ -3,11 +3,10 @@ Evaluation Metrics & Statistical Testing for Seizure Prediction.
 Applications of Soft Computing (ASC).
 
 Implements:
-1. Standard window-level binary classification metrics (AUC-ROC, PR-AUC, Precision, Recall, F1, Specificity).
-2. Symmetric seizure-level alarm metrics: BOTH sensitivity and FPR/h require k consecutive
-   positive windows, with refractory period = SOP (30 min).
-3. Validation-only threshold tuning (never touches test data).
-4. Block/group paired bootstrap test with TRUE two-sided empirical p-value.
+1. Window-level metrics (ROC-AUC, PR-AUC, Precision, Recall, F1, Specificity).
+2. Symmetric seizure-level alarm metrics (k consecutive windows, refractory = SOP).
+3. Validation-only threshold tuning.
+4. Block/group paired bootstrap test with two-sided empirical p-value.
 
 References:
 - Kuhlmann et al. (2018), Nat Rev Neurol (DOI: 10.1038/s41582-018-0055-2)
@@ -287,7 +286,7 @@ def paired_bootstrap_test(
     ci_upper = float(np.percentile(diffs_arr, (1.0 - alpha) * 100.0))
     mean_diff = float(np.mean(diffs_arr))
 
-    # True two-sided empirical p-value
+    # Two-sided empirical p-value
     p_le = float(np.mean(diffs_arr <= 0.0))
     p_ge = float(np.mean(diffs_arr >= 0.0))
     p_two_sided = float(min(1.0, 2.0 * min(p_le, p_ge)))

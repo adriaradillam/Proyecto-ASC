@@ -1,25 +1,23 @@
 """
-Leave-One-Seizure-Out (LOSO) Cross-Validation Harness (Multi-Seed, Zero-Leakage).
+Leave-One-Seizure-Out (LOSO) Cross-Validation Harness.
 Applications of Soft Computing (ASC).
 
-Strictly enforces:
-  1. 3-way disjoint split inside EVERY fold:
-       - Test:       held-out seizure k + contiguous interictal block k.
-       - Validation: inner seizure (k+1) % K + contiguous interictal block (k+1) % K.
-       - Train:      all remaining (K-2) seizures + remaining (K-2) interictal blocks.
-     Explicit assertions verify zero index and seizure overlap.
-  2. Fresh model instantiation per fold ("Reset Model / Erase memories").
-  3. Alarm threshold tuned EXCLUSIVELY on the inner validation fold, then frozen for test.
-  4. Multi-seed runner reporting mean ± SD across independent seeds.
-  5. Block/group paired bootstrap against the simple baseline on pooled OOF predictions.
+1. 3-way disjoint split in each fold:
+     - Test:       held-out seizure k + contiguous interictal block k.
+     - Validation: seizure (k+1) % K + contiguous interictal block (k+1) % K.
+     - Train:      remaining (K-2) seizures + remaining (K-2) interictal blocks.
+2. Fresh model instantiation per fold.
+3. Alarm threshold tuned on the inner validation fold and frozen for test.
+4. Multi-seed runner reporting mean +/- SD across independent seeds.
+5. Block/group paired bootstrap against the baseline on pooled OOF predictions.
 """
 
 import inspect
 import logging
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
-from sklearn.metrics import auc, precision_recall_curve, roc_auc_score
+from sklearn.metrics import roc_auc_score
 
 from src.config import EEGConfig, default_config
 from src.evaluation.metrics import (
@@ -153,7 +151,7 @@ def run_loso_cv(
         val_idx = np.sort(np.concatenate([val_sz_idx, val_ii_idx]))
         test_idx = np.sort(np.concatenate([test_sz_idx, test_ii_idx]))
 
-        # Strict disjointness assertions (zero leakage guarantee)
+        # Verify disjointness across train, validation, and test splits
         tr_set, va_set, te_set = set(train_idx.tolist()), set(val_idx.tolist()), set(test_idx.tolist())
         assert tr_set.isdisjoint(va_set), f"Fold {k}: train/val index overlap!"
         assert tr_set.isdisjoint(te_set), f"Fold {k}: train/test index overlap!"

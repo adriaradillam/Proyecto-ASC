@@ -1,16 +1,15 @@
 """
-EEG Seizure Prediction Dataset & Leak-Free Windowing Pipeline.
+EEG Seizure Prediction Dataset and Windowing Pipeline.
 Applications of Soft Computing (ASC).
 
-Strictly enforces:
-1. No per-file z-score leakage: signals remain in microvolts (uV) after filtering;
-   normalization is fitted EXCLUSIVELY on training data inside each LOSO fold.
-2. Exact 18-channel bipolar alignment: handles CHB-MIT duplicate T8-P8-0 / T8-P8-1.
-3. Exact filtering matching documentation: zero-phase IIR notch (60 Hz, Q=30),
-   zero-phase 4th-order Butterworth bandpass (0.5-45 Hz, SOS), polyphase resample to 128 Hz.
-4. Horizon separation: Preictal = [t_onset - (SOP + SPH), t_onset - SPH].
-5. Strict interictal separation: only recordings flagged `is_valid_interictal` (>= 4 h from
-   every seizure) are included in the negative pool.
+Implements:
+1. Signals stay in microvolts (uV) after filtering; normalisation is fitted on
+   training data inside each LOSO fold.
+2. 18-channel bipolar alignment (renaming T8-P8-0 -> T8-P8 and dropping T8-P8-1).
+3. Zero-phase IIR notch (60 Hz, Q=30), 4th-order Butterworth bandpass (0.5-45 Hz, SOS),
+   and polyphase resampling to 128 Hz.
+4. Preictal horizon [t_onset - (SOP + SPH), t_onset - SPH].
+5. Interictal selection restricted to recordings >= 4 h from every seizure.
 
 References:
 - Kuhlmann et al. (2018), Nat Rev Neurol (DOI: 10.1038/s41582-018-0055-2)

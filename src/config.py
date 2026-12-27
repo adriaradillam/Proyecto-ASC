@@ -39,8 +39,7 @@ class EEGConfig:
     notch_freq: float = 60.0            # US mains powerline interference (Hz)
     notch_q: float = 30.0               # Quality factor for IIR notch filter
 
-    # Standard 18-channel bipolar montage common to CHB-MIT recordings
-    # Note: CHB-MIT duplicates T8-P8 as T8-P8-0 / T8-P8-1; dataset.py maps T8-P8-0 -> T8-P8.
+    # Standard 18-channel bipolar montage (CHB-MIT duplicates T8-P8 as -0 / -1)
     channels: List[str] = field(default_factory=lambda: [
         'FP1-F7', 'F7-T7', 'T7-P7', 'P7-O1',
         'FP1-F3', 'F3-C3', 'C3-P3', 'P3-O1',

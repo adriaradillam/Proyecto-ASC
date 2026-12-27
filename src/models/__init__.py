@@ -1,7 +1,6 @@
 """Models package — Baseline, Classical ML, PyTorch MLP, and EEGNet."""
 from .baseline import LogisticRegressionBaseline, RandomChancePredictor
 from .classical import (
-    MLPSeizurePredictor,
     PyTorchMLPSeizurePredictor,
     RandomForestSeizurePredictor,
     SVMSeizurePredictor,
@@ -15,7 +14,6 @@ __all__ = [
     "RandomForestSeizurePredictor",
     "SVMSeizurePredictor",
     "PyTorchMLPSeizurePredictor",
-    "MLPSeizurePredictor",
     "EEGNet",
     "EEGNetTrainer",
     "set_seed",

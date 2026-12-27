@@ -1,4 +1,4 @@
-"""Visualization package — honest data-driven plots for Checkpoints 1, 2, and 3."""
+"""Matplotlib visualisation utilities for Checkpoints 1, 2, and 3."""
 from .plots import (
     plot_biomarker_trajectories,
     plot_dataset_overview,

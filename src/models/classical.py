@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 
 def set_seed(seed: int) -> None:
-    """Comprehensive reproducibility seeding matching ASC course conventions."""
+    """Set Python, NumPy, and PyTorch random seeds for reproducibility."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -45,10 +45,6 @@ def set_seed(seed: int) -> None:
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
-
-# ---------------------------------------------------------------------------
-# Random Forest
-# ---------------------------------------------------------------------------
 
 class RandomForestSeizurePredictor:
     """Random Forest ensemble with balanced class weights and train-only scaling."""
@@ -101,10 +97,6 @@ class RandomForestSeizurePredictor:
         }
 
 
-# ---------------------------------------------------------------------------
-# Support Vector Machine (RBF)
-# ---------------------------------------------------------------------------
-
 class SVMSeizurePredictor:
     """RBF-kernel SVM with balanced class weights and Platt-calibrated probabilities."""
 
@@ -148,10 +140,6 @@ class SVMSeizurePredictor:
             'random_state': self.random_state,
         }
 
-
-# ---------------------------------------------------------------------------
-# PyTorch Multilayer Perceptron (aligned with ASC P3, P4 & CIFAR-10 standards)
-# ---------------------------------------------------------------------------
 
 def build_mlp(
     in_features: int,
@@ -450,7 +438,3 @@ class PyTorchMLPSeizurePredictor:
             'device': str(self.device),
             'n_params': self.count_parameters(),
         }
-
-
-# Backwards-compatible alias
-MLPSeizurePredictor = PyTorchMLPSeizurePredictor

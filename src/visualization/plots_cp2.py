@@ -1,14 +1,14 @@
 """
-Extended Visualization Suite for Checkpoint 2.
+Visualisation helpers for Checkpoint 2.
 Applications of Soft Computing (ASC).
 
 Includes:
-  1. plot_learning_curves       — Train vs. Val Loss and Train vs. Val AUC (mean ± SD across runs).
-  2. plot_model_comparison_bars — Pooled AUC, Sensitivity, and FPR/h across models (mean ± SD over seeds).
-  3. plot_bootstrap_ci          — Block-bootstrap forest plot with 3-state significance (better/worse/n.s.).
-  4. plot_feature_importance    — Top-N Random Forest MDI importances (exact 18-channel names).
-  5. plot_confusion_matrices    — Confusion matrices showing BOTH raw counts and row-normalized %.
-  6. plot_alarm_timeline        — Real fold-aligned alarm timeline (zero hardcoded counts).
+  1. plot_learning_curves       — Train vs. val loss and AUC (mean +/- SD across runs).
+  2. plot_model_comparison_bars — Pooled AUC, sensitivity, and FPR/h across models.
+  3. plot_bootstrap_ci          — Block-bootstrap forest plot relative to baseline.
+  4. plot_feature_importance    — Top-N Random Forest MDI importances (18 channels).
+  5. plot_confusion_matrices    — Raw counts and row-normalised percentages.
+  6. plot_alarm_timeline        — Fold-aligned alarm probability timeline.
 """
 
 from pathlib import Path

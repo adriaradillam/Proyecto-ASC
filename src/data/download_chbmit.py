@@ -1,15 +1,15 @@
 """
 CHB-MIT Scalp EEG Dataset Downloader and Timeline-Aware Metadata Parser.
 PhysioNet: https://physionet.org/content/chbmit/1.0.0/
-DOI: 10.13026/C2K01R  |  License: Open Data Commons Attribution License v1.0 (ODC-By v1.0)
+DOI: 10.13026/C2K01R  |  License: ODC-By v1.0
 
 Features:
-- Downloads and parses PhysioNet SUBJECT-INFO (real patient gender and age).
+- Downloads and parses PhysioNet SUBJECT-INFO (gender and age).
 - Builds a continuous patient timeline (supporting >=24:00:00 timestamps and day rollovers).
-- Computes exact distance to preceding and subsequent seizures for every EDF file.
-- Strictly flags `is_valid_interictal` only when >= 4 h from every seizure.
-- Downloads ALL seizure files, contiguous predecessor files when onset < (SOP+SPH),
-  and interictal recordings distributed across the full timeline.
+- Computes distance to preceding and subsequent seizures for every EDF file.
+- Flags `is_valid_interictal` when >= 4 h from every seizure.
+- Downloads seizure files, contiguous predecessor files when onset < (SOP+SPH),
+  and interictal recordings distributed across the timeline.
 """
 
 import json
