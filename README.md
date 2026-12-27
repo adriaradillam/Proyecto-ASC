@@ -32,7 +32,7 @@ Three diverse paediatric CHB-MIT patients were evaluated across **18 valid seizu
 
 ---
 
-## 2. Summary of Real Results (Cohort Pooled, 3 Seeds)
+## 2. Summary of Results (Cohort Pooled, 3 Seeds)
 
 | Model | Representation | Params | Pooled ROC-AUC | Pooled PR-AUC | Seizure Sens. (%) | FPR/h | Poisson Chance (p) | Block-Bootstrap ΔAUC [95% CI] (two-sided p) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -76,11 +76,11 @@ Proyecto-ASC/
 │   │   ├── metrics.py                    # Symmetric k=3 / 30m refractory, val tuning, block bootstrap
 │   │   ├── loso.py                       # 3-way disjoint LOSO & multi-seed runner
 │   │   └── error_analysis.py             # Real time-to-onset audit, n>=5 FA gate, column-drop ablation
-│   └── visualization/                    # Honest, dynamic plots (plots.py, plots_cp2.py, plots_cp3.py)
+│   └── visualization/                    # Matplotlib visualisations (plots.py, plots_cp2.py, plots_cp3.py)
 ├── notebooks/
-│   ├── 01_checkpoint1_data_and_baseline.ipynb   # Executed with real outputs
-│   ├── 02_checkpoint2_models_and_eegnet.ipynb   # Executed with real outputs
-│   └── 03_checkpoint3_error_analysis.ipynb      # Executed with real outputs
+│   ├── 01_checkpoint1_data_and_baseline.ipynb   # Executed checkpoint notebook
+│   ├── 02_checkpoint2_models_and_eegnet.ipynb   # Executed checkpoint notebook
+│   └── 03_checkpoint3_error_analysis.ipynb      # Executed checkpoint notebook
 ├── results/
 │   ├── tables/                           # Per-patient & cohort JSON summaries
 │   └── figures/                          # 300-dpi PNG figures
@@ -88,7 +88,7 @@ Proyecto-ASC/
 │   ├── main.tex                          # Official ASC report (English, 12pt, A4, compact 12-20p)
 │   ├── main_es.tex                       # Official ASC report (Spanish, 12pt, A4, compact 12-20p)
 │   ├── refs.bib                          # 14 verified peer-reviewed references with DOIs
-│   └── figures/                          # Synchronised report figure assets
+│   └── figures/                          # 17 report/slide figure assets
 └── presentation/
     ├── presentation.tex                  # Concise 5-slide Beamer deck
     └── video_script.md                   # <= 1-minute script + oral defence Q&A appendix
@@ -106,7 +106,7 @@ python -m venv .venv
 .venv\Scripts\python.exe checkpoint3_error_analysis.py
 ```
 
-Compile the report with: `cd report && pdflatex main && bibtex main && pdflatex main && pdflatex main`.
+Compile either report with: `cd report && pdflatex main && bibtex main && pdflatex main && pdflatex main` (or replace `main` with `main_es` for the Spanish version).
 
 ---
 

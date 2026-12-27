@@ -3,6 +3,8 @@
 \usecolortheme{whale}
 
 \usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{amsmath,amssymb}
@@ -115,7 +117,7 @@ EEGNet (Raw)     & 0.702 & 84.6\% & \textbf{0.814} \\
 \begin{frame}{4. Key Takeaway}
 \begin{block}{What Our Leak-Free Audit Shows}
 \begin{enumerate}
-  \item Eliminating per-file $z$-scoring and random splits drops AUC from leaky $\sim 0.99$ to realistic $0.70$--$0.76$.
+  \item Under leak-free LOSO (train-only scaling, $\geq 4$~h interictal gaps), pooled AUC lies in a realistic $0.70$--$0.76$ range.
   \item A simple 90d band-power logistic regression matches complex ensembles and deep models on AUC while catching 18/18 seizures.
   \item EEGNet reduces false alarms to $0.814$/h, but \textbf{clustered false alarms} ($\approx 1$/h) remain the key barrier to ambulatory deployment.
 \end{enumerate}
