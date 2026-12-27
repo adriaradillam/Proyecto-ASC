@@ -1,12 +1,11 @@
 """
-Checkpoint 3: In-Depth Clinical Error Analysis (Multi-Patient, Zero-Leakage)
-=============================================================================
+Checkpoint 3: Multi-Patient Error Analysis
+==========================================
 Applications of Soft Computing (ASC) — Track A: EEG Seizure Prediction
 
-Selects the top model objectively from Checkpoint 2 results (by cohort pooled AUC),
-runs detailed error analysis across ALL patients using real timestamps, real
-symmetric k=3 / 30-min refractory alarm semantics, real feature-drop ablation,
-and exact 18-channel spatial importance.
+Selects the top biomarker model from Checkpoint 2 (by cohort pooled AUC) and
+runs per-seizure breakdown, lead-time statistics, false-alarm clustering,
+column-drop biomarker ablation, and 18-channel spatial importance.
 """
 
 import json
@@ -162,7 +161,7 @@ def run_checkpoint3(patients: List[str]) -> Dict[str, Any]:
             f"False alarms={fa_clust['n_false_alarm_events']} ({fa_clust['fpr_per_hour']:.3f}/h)"
         )
 
-        # True feature-drop ablation on full 180d biomarkers using fast RF or LogReg
+        # Column-drop ablation on full 180d biomarkers using RF or LogReg
         abl_factory = _make_factory("LogReg (Full Biomarkers)" if "LogReg" in selected_model else "Random Forest",
                                     seed=42, for_ablation=True)
         abl_res = biomarker_ablation_study(
@@ -171,7 +170,7 @@ def run_checkpoint3(patients: List[str]) -> Dict[str, Any]:
         )
         ablation_per_patient[pid] = abl_res
 
-        # Exact 18-channel spatial importance
+        # Single-channel spatial importance across 18 channels
         ch_res = channel_importance_analysis(
             X=X_full, y=y, seizure_ids=sids, channel_names=ch_names,
             model_factory_fn=abl_factory, timeline_sec=tl, config=default_config,
@@ -265,11 +264,32 @@ def run_checkpoint3(patients: List[str]) -> Dict[str, Any]:
     with open(out_all, 'w', encoding='utf-8') as f:
         json.dump(_serialise(summary), f, indent=2)
 
-    # Sync all generated figures into report/figures/
+    # Sync only the figures referenced by the reports and presentation slides
+    report_figures = (
+        "chb01_biomarker_trajectory.png",
+        "chb01_cp2_alarm_timeline_baseline.png",
+        "chb01_eeg_waveform_comparison.png",
+        "chb05_cp3_false_alarm_iai.png",
+        "chb10_cp3_false_alarm_iai.png",
+        "cp2_bootstrap_ci.png",
+        "cp2_confusion_matrices.png",
+        "cp2_eegnet_learning_curves.png",
+        "cp2_mlp_learning_curves.png",
+        "cp2_models_vs_poisson.png",
+        "cp2_per_patient_comparison.png",
+        "cp2_roc_pr_curves.png",
+        "cp3_ablation_study.png",
+        "cp3_channel_heatmap.png",
+        "cp3_lead_time_histogram.png",
+        "cp3_per_seizure_breakdown.png",
+        "multi_patient_dataset_overview.png",
+    )
     report_figs = PROJECT_ROOT / "report" / "figures"
     report_figs.mkdir(parents=True, exist_ok=True)
-    for png in FIGURES_DIR.glob("*.png"):
-        shutil.copy2(png, report_figs / png.name)
+    for name in report_figures:
+        src_png = FIGURES_DIR / name
+        if src_png.exists():
+            shutil.copy2(src_png, report_figs / name)
 
     logger.info(f"\nSaved Checkpoint 3 summary -> {out_all}")
     return summary

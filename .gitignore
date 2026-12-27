@@ -230,4 +230,4 @@ data/processed/
 *.pth
 *.pkl
 results/models/
-report/.texbuild/
+.texbuild/
