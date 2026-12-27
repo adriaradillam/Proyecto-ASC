@@ -1,30 +1,13 @@
-%============================================================
-%  MEMORIA DEL PROYECTO FINAL (VERSIÓN EN ESPAÑOL)
-%  Aplicaciones de Soft Computing -- Bloque de Aprendizaje Automático
-%  Itinerario A: Predicción de Crisis Epilépticas en EEG
-%  Basada en la plantilla oficial ASC (clase report, 12pt, A4)
-%
-%  Compilar con: pdflatex -> bibtex -> pdflatex -> pdflatex
-%  (bibliografía en refs.bib)
-%============================================================
-
+% Memoria del Proyecto Final — Aplicaciones de Soft Computing (Itinerario A: EEG)
 \documentclass[12pt, a4paper]{report}
 
-%------------------------------------------------------------
-% 1. DATOS DEL PROYECTO
-%------------------------------------------------------------
 \newcommand{\projecttitle}{Predicción de Crisis Epilépticas Específica por Paciente en EEG de Superficie Libre de Fugas: Comparación de Representaciones Espectrales, de Complejidad y Profundas bajo Validación Leave-One-Seizure-Out}
 \newcommand{\authorname}{Adrián Muñoz Aradilla}
 \newcommand{\supervisor}{Prof. James Brian Romaine}
 \newcommand{\datestr}{Diciembre de 2026}
 \newcommand{\coursename}{Aplicaciones de Soft Computing}
 
-\newif\ifeeg
-\eegtrue      % Itinerario A: predicción de crisis en EEG
-
-%------------------------------------------------------------
-% PAQUETES
-%------------------------------------------------------------
+% Paquetes
 \usepackage[a4paper, top=2.2cm, bottom=2.2cm,
             left=2.5cm, right=2.2cm, headheight=15pt]{geometry}
 \usepackage[T1]{fontenc}
@@ -55,11 +38,8 @@
             citecolor=NavyBlue,
             urlcolor=NavyBlue]{hyperref}
 
-%------------------------------------------------------------
-% COLORES Y AJUSTES ANTI-DESBORDAMIENTO
-%------------------------------------------------------------
+% Colores y espaciado compacto
 \definecolor{royalblue}{RGB}{32, 78, 146}
-\definecolor{accentorange}{RGB}{210, 105, 30}
 
 \setlength{\emergencystretch}{3em}
 \tolerance=1000
@@ -73,40 +53,12 @@
 \setlength{\abovecaptionskip}{3pt}
 \setlength{\belowcaptionskip}{2pt}
 
-%------------------------------------------------------------
-% MACROS DE REVISIÓN (desactivadas para entrega)
-%------------------------------------------------------------
-\newif\ifshowchecks
-\showchecksfalse
-\newcommand{\tocheck}[1]{%
-  \ifshowchecks\textcolor{red}{\textbf{[REVISAR:}~#1\textbf{]}}\fi}
-
-\newif\ifshowguide
-\showguidefalse
-\newcommand{\guide}[1]{%
-  \ifshowguide
-    \begin{tcolorbox}[colback=black!4, colframe=black!35, boxrule=0.4pt,
-      left=4pt, right=4pt, top=3pt, bottom=3pt, breakable]
-      \small\textit{#1}
-    \end{tcolorbox}
-  \fi}
-
-%------------------------------------------------------------
-% CUADROS DESTACADOS
-%------------------------------------------------------------
 \newtcolorbox{findingbox}[1][]{
   enhanced, breakable, colback=blue!5!white, colframe=royalblue,
   fonttitle=\bfseries, title={Hallazgo principal},
   top=4pt, bottom=4pt, left=6pt, right=6pt, #1}
 
-\newtcolorbox{warningbox}[1][]{
-  enhanced, breakable, colback=orange!8!white, colframe=accentorange,
-  fonttitle=\bfseries, title={Nota importante},
-  top=4pt, bottom=4pt, left=6pt, right=6pt, #1}
-
-%------------------------------------------------------------
-% CABECERA / PIE Y TÍTULOS COMPACTOS
-%------------------------------------------------------------
+% Cabecera, pie y títulos compactos
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small\textit{\coursename{} --- Proyecto final}}
@@ -122,24 +74,19 @@
   {\normalfont\Large\bfseries\color{royalblue}}
   {\chaptertitlename\ \thechapter.}{0.55em}{}
 \titlespacing*{\chapter}{0pt}{-14pt}{8pt}
-\titlespacing*{\section}{0pt}{9pt}{3pt}
-\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\titlespacing*{\section}{0pt}{7pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
 
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
-%============================================================
 \begin{document}
-%============================================================
 
-%------------------------------------------------------------
-% PORTADA
-%------------------------------------------------------------
 \begin{titlepage}
   \centering
   \vspace*{2.2cm}
-  {\scshape\Large Aplicaciones de Soft Computing --- Bloque de Aprendizaje Automático\par}
-  {\scshape\large \coursename\par}
+  {\scshape\Large \coursename\par}
+  {\scshape\large Bloque de Aprendizaje Automático\par}
   \vspace{2cm}
   \rule{\textwidth}{1.5pt}\\[0.5em]
   {\huge\bfseries\color{royalblue} \projecttitle\par}
@@ -290,11 +237,11 @@ Cada archivo EDF pasó por los mismos pasos deterministas en \path{src/data/data
   \item \textbf{Ventaneo:} Ventanas fijas de $10.0$~s (1,280 muestras/canal), en línea con el rango 4--10~s de \citet{segal2025personalized}, con solapamiento del 50\% en preictal (paso 5~s) y 0\% en interictal (paso 10~s).
   \item \textbf{Sin $z$-score por archivo:} No se normalizó cada archivo EDF por separado porque ello filtra la varianza de la crisis futura hacia las ventanas preictales. El escalado de rasgos y el $z$-score por canal se ajustaron exclusivamente con el entrenamiento de cada pliegue.
 \end{enumerate}
-No apliqué rechazo extra de artefactos (como ICA) para reflejar condiciones realistas de EEG ambulatorio.
+No apliqué rechazo extra de artefactos (como ICA) para reflejar condiciones realistas de EEG ambulatorio. Las adaptaciones respecto a \citet{segal2025personalized} y \citet{truong2018convolutional} se detallan en el Apéndice~\ref{app:repro}.
 
 \section{Características y Representaciones}
 \label{sec:features}
-Extraje dos representaciones de las mismas ventanas de 10~s:
+Extraje dos representaciones de las mismas ventanas de 10~s. Desde el punto de vista fisiológico, la sincronización cortical y el enlentecimiento previos a una crisis desplazan potencia hacia bandas lentas ($\delta/\theta$) y reducen la irregularidad espectral, lo que motiva combinar rasgos espectrales y de complejidad~\cite{hjorth1970eeg, inouye1991quantification, segal2025personalized}.
 
 \textbf{Biomarcadores manuales (\path{src/features/biomarkers.py}).} Diez rasgos por canal (180 en total), divididos en dos bloques de 90 dimensiones:
 \begin{itemize}
@@ -344,11 +291,13 @@ Semillas & 42,123,999 & 42,123,999 & 42,123,999 & 42,123,999 & 42,123,999 & 42,1
 \end{adjustbox}
 \end{table}
 
+\subsection{Modelo de Referencia (Baseline)}
 El \textbf{modelo de referencia (baseline)} es una regresión logística L2 ($C{=}1.0$, pesos balanceados) sobre los 90 rasgos de potencia por banda con \texttt{StandardScaler}. Ningún modelo tuvo búsqueda de hiperparámetros sobre el conjunto de prueba. Para separar el efecto de los rasgos de la capacidad del modelo, repetí la misma regresión logística sobre los 90 rasgos de complejidad y sobre los 180 completos.
 
+\subsection{Modelos No Lineales y Profundos}
 Los modelos no lineales y profundos fueron: \textbf{Random Forest}~\cite{breiman2001random} (300 árboles, pesos balanceados, mínimo 2 muestras por hoja); \textbf{SVM RBF}~\cite{chang2011libsvm} ($C{=}1.0$, $\gamma{=}\text{scale}$, pesos balanceados y calibración de Platt); \textbf{MLP en PyTorch} (dos bloques ocultos de 128 y 64 neuronas con capa lineal, BatchNorm1d, ReLU y Dropout 0.4, salida en logit único con BCE ponderada, Adam $\text{lr}{=}10^{-3}$, coseno y weight decay $10^{-4}$; 31,873 parámetros); y \textbf{EEGNet}~\cite{lawhern2018eegnet} (convolución temporal $F_1{=}8$ de tamaño $(1,64)$, espacial en profundidad $D{=}2$ de tamaño $(18,1)$, BatchNorm2d, ELU, average pool $(1,4)$, Dropout 0.5, convolución separable $(1,16)+(1,1)$, pool $(1,8)$, Dropout 0.5 y cabeza lineal con max-norm 1.0/0.25; 2,033 parámetros). El cálculo de dimensiones se ejecutó en \texttt{eval()} con \texttt{no\_grad()} y los mejores pesos de validación se guardaron con \texttt{weights\_only=True}.
 
-\section{Estrategia de Validación y Regla de Alarma}
+\section{Estrategia de Validación}
 \label{sec:validation}
 Apliqué una \textbf{validación LOSO disjunta en tres vías por paciente} (\path{src/evaluation/loso.py}). La clase preictal ($y{=}1$) abarca el intervalo de 30~min comprendido entre 35 y 5~min antes de la crisis ($[-35, -5]$~min, con $\text{SPH}=5$~min y $\text{SOP}=30$~min). El conjunto interictal ($y{=}0$, a $\geq 4$~h de toda crisis) se ordenó cronológicamente y se dividió en $K$ bloques contiguos, uno por cada crisis válida $K$. En cada pliegue $k \in \{0,\dots,K{-}1\}$:
 \begin{itemize}
@@ -360,10 +309,12 @@ Aserciones explícitas comprobaron solapamiento nulo de índices y crisis entre 
 
 \textbf{Regla de alarma simétrica.} Tanto los aciertos preictales como las falsas alarmas requirieron $k{=}3$ ventanas positivas consecutivas (15~s en pasos preictales de 5~s; 30~s en pasos interictales de 10~s), seguidas de un periodo refractario de 30~min ($\text{SOP}$) tras cada falsa alarma para no contar dos veces un mismo episodio.
 
-\section{Métricas, Estadística y Entorno Software}
+\section{Métricas y Análisis Estadístico}
 \label{sec:stats}
 A nivel de ventana se reportan ROC-AUC agrupado, PR-AUC agrupado, sensibilidad, especificidad y matrices de confusión. A nivel de evento: sensibilidad por crisis (fracción avisada dentro del SOP antes del SPH) y FPR/h (falsas alarmas distintas por hora interictal). El nivel de azar se calculó con el predictor aleatorio de Poisson~\cite{schelter2006testing}, $P_{\text{chance}} = 1 - e^{-\lambda T_{\text{SOP}}}$ ($\lambda = \text{FPR/h}$, $T_{\text{SOP}} = 0.5$~h), con prueba binomial exacta unilateral. La comparación frente al baseline empleó \textbf{bootstrap pareado por bloques} ($B{=}1{,}000$ remuestreos de crisis completas y bloques interictales de 10~min) sobre probabilidades fuera de pliegue, reportando $\Delta\text{AUC}$, IC del 95\% y $p$ bilateral $p = \min(1,\, 2\min(P(\Delta \leq 0), P(\Delta \geq 0)))$.
 
+\section{Software y Reproducibilidad}
+\label{sec:software}
 Todo se ejecutó en Windows con una NVIDIA GeForce GTX 1660 Ti (6~GB VRAM, CUDA 12.4) en un entorno virtual Python 3.12.0 (PyTorch 2.6.0+cu124, MNE 1.13.2, scikit-learn 1.10.0, SciPy 1.18.1, NumPy 2.5.5, pandas 3.1.2, Matplotlib 3.11.2, seaborn 0.13.2, torchinfo 1.8.0) con semillas deterministas en Python, NumPy, PyTorch, CUDA y DataLoader. Los scripts principales son \path{checkpoint1_data_and_baseline.py}, \path{checkpoint2_models_and_eegnet.py} y \path{checkpoint3_error_analysis.py}.
 
 %============================================================
@@ -371,7 +322,7 @@ Todo se ejecutó en Windows con una NVIDIA GeForce GTX 1660 Ti (6~GB VRAM, CUDA 
 \label{ch:results}
 %============================================================
 
-\section{Resumen de Datos y Biomarcadores}
+\section{Resumen de Datos}
 La Figura~\ref{fig:overview} resume la cohorte seleccionada: 18 crisis válidas (\texttt{chb01}: 6, \texttt{chb05}: 5, \texttt{chb10}: 7) y 18.01~h de EEG interictal a $\geq 4$~h de distancia (12,457 ventanas: 5,974 preictales y 6,483 interictales).
 
 \begin{figure}[htbp]
@@ -422,7 +373,7 @@ La Figura~\ref{fig:learning_curves} agrupa la pérdida BCE ponderada y el ROC-AU
 \label{fig:learning_curves}
 \end{figure}
 
-\section{Comparación Principal y Contraste de Hipótesis}
+\section{Comparación Principal con el Baseline}
 \label{sec:main-comparison}
 La Tabla~\ref{tab:main} reúne los resultados de cohorte en los siete modelos y tres semillas. Todos superaron de forma significativa al predictor aleatorio de Poisson ($p \leq 0.0001$, 18 crisis). Las curvas ROC/PR y el desglose por paciente aparecen en las Figuras~\ref{fig:cp2_roc_pr} y~\ref{fig:cp2_per_patient}. La dificultad varió bastante según el caso: \texttt{chb01} y \texttt{chb05} alcanzaron AUC $0.72$--$0.86$, mientras que \texttt{chb10} (3 años) se quedó en $0.59$--$0.68$.
 
@@ -467,6 +418,14 @@ Ningún conjunto de complejidad, clasificador no lineal, MLP ni CNN sobre señal
 \label{fig:cp2_per_patient}
 \end{figure}
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{figures/cp2_confusion_matrices.png}
+\caption{Matrices de confusión agrupadas con conteos brutos y porcentajes normalizados por fila (6,483 interictales, 5,974 preictales).}
+\label{fig:cp2_cms}
+\end{figure}
+
+\section{Contraste de la Hipótesis}
 La Figura~\ref{fig:cp2_poisson_boot} junta la comparación frente al azar de Poisson (\ref{fig:cp2_poisson}) y el gráfico de bosque del bootstrap (\ref{fig:bootstrap}). Todos los IC del 95\% cruzan $\Delta\text{AUC}=0$: la complejidad sola dio $\Delta\text{AUC}=-0.0190$ ($[-0.0720,+0.0367]$, $p{=}0.514$), ocultando efectos opuestos ($+0.0567$ en \texttt{chb01}, $-0.0528$ en \texttt{chb05}, $-0.0161$ en \texttt{chb10}). Random forest ($+0.0202$, $p{=}0.350$), SVM RBF ($+0.0239$, $p{=}0.268$), MLP ($+0.0147$, $p{=}0.456$) y EEGNet ($-0.0340$, $p{=}0.406$) tampoco lograron mejora significativa.
 
 \begin{figure}[htbp]
@@ -488,16 +447,7 @@ La Figura~\ref{fig:cp2_poisson_boot} junta la comparación frente al azar de Poi
 \label{fig:cp2_poisson_boot}
 \end{figure}
 
-Las matrices de confusión por ventana (Figura~\ref{fig:cp2_cms}) muestran cómo una sensibilidad moderada por ventana ($48.0\%$--$62.8\%$) con especificidad del $69.8\%$--$77.2\%$ acaba traduciéndose en $84.6\%$--$100.0\%$ de sensibilidad por crisis al exigir $k{=}3$ positivos seguidos.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.84\linewidth]{figures/cp2_confusion_matrices.png}
-\caption{Matrices de confusión agrupadas con conteos brutos y porcentajes normalizados por fila (6,483 interictales, 5,974 preictales).}
-\label{fig:cp2_cms}
-\end{figure}
-
-\section{Capa de Decisión y Análisis de Errores}
+\section{Capa de Decisión y Evaluación de Alarmas}
 La Figura~\ref{fig:timeline} muestra la línea temporal de probabilidad fuera de pliegue del baseline en \texttt{chb01} usando umbrales de validación, regla $k{=}3$ y periodo refractario de 30~min: las 6 crisis se anticipan antes del SPH, con 5 falsas alarmas en 6.00~h ($0.833$~FPR/h).
 
 \begin{figure}[htbp]
@@ -506,6 +456,8 @@ La Figura~\ref{fig:timeline} muestra la línea temporal de probabilidad fuera de
 \caption{Línea temporal de alarmas fuera de pliegue para el baseline (BP LogReg) en \texttt{chb01} (6 crisis y 6.00~h interictales; 5 falsas alarmas, $0.833$~FPR/h).}
 \label{fig:timeline}
 \end{figure}
+
+\section{Análisis de Errores}
 
 El análisis de errores se centró en el modelo con mayor AUC agrupado, \textbf{SVM RBF} ($0.7596$; AUC semilla 42: $0.8603$ \texttt{chb01}, $0.7988$ \texttt{chb05}, $0.6254$ \texttt{chb10}). Acertó \textbf{17/18 crisis (94.4\%)}, fallando solo una en \texttt{chb05} (Figura~\ref{fig:cp3_seiz}). La antelación real promedió \textbf{$27.8 \pm 8.4$~min} (mediana $33.4$, rango $11.1$--$34.7$~min), siempre por encima del SPH de 5~min (Figura~\ref{fig:cp3_lead}). En 18.01~h interictales emitió 19 falsas alarmas ($1.055$~FPR/h): 4 en \texttt{chb01} ($0.667$/h; $n<5$, insuficiente para evaluar agrupamiento), 6 en \texttt{chb05} ($1.000$/h; $\text{CV}=1.60$, $\text{Fano}=1.51$) y 9 en \texttt{chb10} ($1.499$/h; $\text{CV}=1.65$, $\text{Fano}=1.40$). Los dos casos con $n \geq 5$ mostraron claras ráfagas ($\text{CV}>1.2$, $\text{Fano}>1.3$).
 
@@ -554,7 +506,7 @@ La Figura~\ref{fig:cp3_ablation_ch} recoge la ablación eliminando columnas (Ran
 \label{ch:discussion}
 %============================================================
 
-\section{Resumen e Interpretación}
+\section{Resumen de Hallazgos Principales}
 Los resultados dejan cinco conclusiones principales:
 \begin{enumerate}
   \item Al eliminar el $z$-score por archivo, las particiones solapadas y el interictal cercano a crisis, el AUC agrupado se situó en un rango realista de $0.702$--$0.760$.
@@ -564,6 +516,8 @@ Los resultados dejan cinco conclusiones principales:
   \item Las falsas alarmas se agruparon en ráfagas en los dos pacientes con $n \geq 5$ eventos ($\text{CV}>1.59$, $\text{Fano}>1.40$), rondando 1 alarma/h ($\approx 24$/día extrapolado).
 \end{enumerate}
 
+\section{Interpretación}
+
 Al principio me sorprendió que ni la complejidad ni EEGNet superaran claramente a las potencias por banda, pero tiene sentido con solo 4--6 crisis de entrenamiento por pliegue. Con tan pocas crisis, 180 rasgos o 31,873 pesos introducen varianza de estimación entre canales redundantes. Que un solo canal (\texttt{FZ-CZ}, $0.789$) supere al SVM RBF de 18 canales ($0.760$) apoya esa lectura: canales frontales o temporales ruidosos (\texttt{FP2-F8}, \texttt{T8-P8}) empeoran la clasificación. A la vez, EEGNet (2,033 parámetros) obtuvo la \emph{menor} tasa FPR/h ($0.814$) pese al menor AUC ($0.702$), posiblemente porque sus filtros temporales--espaciales amortiguan artefactos breves mejor que una media PSD, aunque habría que probarlo en grabaciones más largas.
 
 La caída aparente al final de las curvas neuronales (Figura~\ref{fig:learning_curves}) refleja diferencias reales entre crisis del mismo paciente: una crisis de validación se parece a las de entrenamiento y otra no, deteniéndose pronto. Además, las ráfagas de falsas alarmas ($\text{Fano}=1.40$--$1.51$) encajan con transiciones fisiológicas lentas (como somnolencia o cambios de fase de sueño) que mantienen el riesgo elevado durante minutos~\cite{kuhlmann2018seizure, ren2022evaluation}.
@@ -571,12 +525,14 @@ La caída aparente al final de las curvas neuronales (Figura~\ref{fig:learning_c
 \section{Comparación con la Literatura}
 Comparar cifras absolutas entre artículos es delicado cuando cambian pacientes, horizontes, separación interictal o posprocesado~\cite{kuhlmann2018seizure, ren2022evaluation}. Como referencia, \citet{truong2018convolutional} evaluaron CNNs 2D con STFT en 13 pacientes de CHB-MIT (ventanas de 30~s, $\text{SPH}=5$~min, $\text{SOP}=30$~min, $\geq 4$~h) obteniendo 81.2\% de sensibilidad y 0.16~FPR/h. Mi EEGNet logró una sensibilidad parecida ($84.6\%$), pero unas $5\times$ más falsas alarmas ($0.814$~FPR/h). Tres diferencias explican esa brecha: (1) solo 3 pacientes, incluyendo el caso ruidoso de 3 años \texttt{chb10}; (2) entrada cruda sin normalización STFT ni aumento de datos; y (3) un disparo más corto ($k{=}3$) calibrado únicamente en validación interna. Por tanto, no alcanzo la tasa de falsas alarmas de Truong et al.
 
-\section{Limitaciones y Trabajo Futuro}
+\section{Limitaciones}
 \begin{itemize}
   \item \textbf{Tamaño muestral:} Solo entraron 3 de los 24 pacientes de CHB-MIT (18 crisis, 18.01~h interictales) por tiempo de GPU, lo que limita la potencia estadística del bootstrap.
   \item \textbf{Factores de confusión y desbalance:} CHB-MIT no etiqueta sueño, medicación ni artefactos, por lo que parte de la señal podría reflejar cambios circadianos~\cite{kuhlmann2018seizure}. Además, los bloques seleccionados dan una proporción cercana a $1{:}1$, muy lejos del $>100{:}1$ de un uso real continuo.
   \item \textbf{Alcance de modelos:} Todos los experimentos son específicos por paciente con valores por defecto; no evalué espectrogramas STFT, aumento de datos ni transferencia entre pacientes.
 \end{itemize}
+
+\section{Trabajo Futuro}
 
 Como siguientes pasos, conviene escalar el mismo esquema libre de fugas a todos los pacientes válidos de CHB-MIT y a una base externa (como Siena), probar de forma continua sobre registros de varios días, comparar frente a CNNs STFT~\cite{truong2018convolutional} y wavelet~\cite{ibrahim2023multiresolution} con aumento de datos solo en entrenamiento, añadir suavizado temporal $k$-de-$n$ o información horaria para frenar ráfagas y explorar selección de canales por paciente.
 
